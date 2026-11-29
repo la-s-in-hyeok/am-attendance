@@ -14,14 +14,18 @@ import {
   type NamedNote,
   type ReportFile,
   type ReportWeek,
+  type ReportYear,
   type Role,
   type Service,
   type Status,
+  type TeamFile,
+  type TeamId,
   type WeekNote,
 } from '../lib/types'
+import { isTeamId } from '../lib/teams'
 import type { Backend, ChangeScope, GroupDayAction, GroupDayResult, PushSubscriptionInfo, Roster } from './types'
 import { parseNotice, pushConfigured } from '../lib/push'
-import { dateOfPath, ensureOwner, ownerFor, ownersFor } from './reportOwners'
+import { dateOfPath, ensureOwner, ensureTeamOwner, ownerFor, ownersFor, teamOwner } from './reportOwners'
 
 /**
  * 실제 서버 (Supabase): 모든 목자·총무가 같은 출석부를 함께 써요.
@@ -39,7 +43,7 @@ const EVENT = 'change'
 const NOTICE_EVENT = 'notify'
 /** Web Push 를 보내는 서버 함수 (supabase/functions/am-notify) */
 const PUSH_FUNCTION = 'am-notify'
-const SCOPES: ChangeScope[] = ['roster', 'attendance', 'notes', 'status', 'calendar', 'reports']
+const SCOPES: ChangeScope[] = ['roster', 'attendance', 'notes', 'status', 'calendar', 'reports', 'teams']
 /** 요청 하나를 기다리는 최대 시간 */
 const TIMEOUT_MS = 15_000
 /** 보고서 파일(Storage) 올리기·받기는 큰 파일이라 더 오래 기다려요 (가장 짧게 2분) */
@@ -87,6 +91,9 @@ const WRITES = new Set([
   'am_report_close',
   'am_report_reopen',
   'am_report_admin_change',
+  // am_team_commit 은 같은 경로·같은 기기로 다시 보내도 한 줄만 생겨서(서버가 확인) 다시 보내도 돼요.
+  // 결과를 모를 때 다시 보내지 않으면, 사용자가 다시 눌러 새 경로로 같은 보고서가 두 개 올라가요
+  'am_team_delete',
 ])
 
 export type BackendErrorKind = 'auth' | 'locked' | 'network' | 'setup' | 'invalid' | 'conflict' | 'server'
@@ -145,6 +152,14 @@ const MSG = {
   fileTooBig: '파일이 너무 커요 (최대 45MB). 쪽수를 줄이거나 나눠서 올려 주세요.',
   notPdf: 'PDF 파일만 올릴 수 있어요.',
   reportGone: '이미 지워진 보고서예요. 새로고침한 뒤 다시 확인해 주세요.',
+  oldSchemaTeams:
+    '서버 설정이 예전 버전이라 팀별보고서를 쓸 수 없어요. 회장이 Supabase SQL Editor 에서 새 supabase/schema.sql 을 한 번 더 Run 해 주세요.',
+  teamGone: '이미 지워진 보고서예요. 목록을 새로 받았어요.',
+  teamFileMissing: '서버에서 이 보고서 파일을 찾지 못했어요. 지우고 다시 올려 주세요.',
+  teamUnsure: '올라갔는지 확인하지 못했어요. 잠시 뒤 목록을 보고, 없을 때만 다시 올려 주세요.',
+  oldSchemaYear:
+    "서버 설정이 예전 버전이라 제출 순위를 볼 수 없어요. 회장이 Supabase SQL Editor 에서 새 supabase/schema.sql 을 한 번 더 Run 해 주세요.",
+  notTeamOwner: '다른 기기에서 올린 보고서예요. 올린 사람이나 보고서 담당만 지울 수 있어요',
   fileNetwork: '인터넷이 불안정해서 파일을 받지 못했어요. 다시 눌러 주세요',
   fileMissing: '서버에서 이 보고서 파일을 찾지 못했어요. 그 목장에 다시 올려 달라고 해 주세요.',
   readDenied:
@@ -436,6 +451,21 @@ function toReportFile(v: unknown): ReportFile | null {
     return { ...base, mine: true, path: r.path, fileName: str(r.fileName, '보고서.pdf'), sizeBytes: num(r.sizeBytes) }
   }
   return { ...base, mine: false }
+}
+
+/** 서버의 팀별보고서 한 줄 */
+function toTeamFile(v: unknown): TeamFile | null {
+  const r = isObject(v) ? v : {}
+  if (typeof r.id !== 'string' || !r.id || !isTeamId(r.team)) return null
+  return {
+    id: r.id,
+    team: r.team,
+    fileName: str(r.fileName, '보고서.pdf'),
+    pages: num(r.pages),
+    sizeBytes: num(r.sizeBytes),
+    uploadedAt: str(r.uploadedAt),
+    mine: r.mine === true,
+  }
 }
 
 function strings(v: unknown): string[] {
@@ -1105,24 +1135,7 @@ export class SupabaseBackend implements Backend {
       const path = isObject(begin) ? str(begin.path) : ''
       if (!path) throw new BackendError('server', MSG.server, 'no_path')
 
-      const sb = this.client()
-      let upErr: unknown = null
-      try {
-        const { error } = await sb.storage
-          .from(REPORT_BUCKET)
-          .upload(path, pdfBlob(pdf), {
-            contentType: 'application/pdf',
-            upsert: false,
-            cacheControl: '3600',
-          })
-        upErr = error
-      } catch (e) {
-        upErr = e
-      }
-      if (upErr) {
-        console.error('[supabase] 보고서 올리기 실패', upErr)
-        throw mapStorageError(upErr, 'upload')
-      }
+      await this.putPdf(path, pdf)
 
       const args = {
         p_date: date,
@@ -1181,11 +1194,30 @@ export class SupabaseBackend implements Backend {
     return mapLimit(files, REPORT_PARALLEL, async (f) => ({ groupId: f.groupId, bytes: await this.downloadObject(f.path) }))
   }
 
-  /** 10분 동안 열 수 있는 서명 주소 (이 기기가 낸 보고서만). downloadName 을 주면 그 이름으로 받아져요 */
-  async reportFileUrl(path: string, downloadName?: string): Promise<string> {
-    const allowed = await this.allowRead(dateOfPath(path), [path])
-    // 내 보고서로 받은 경로인데 허락이 안 나면, 그사이 지워졌거나(담당이 지움 등) 바뀐 경우예요
-    if (!allowed.has(path)) throw new BackendError('conflict', MSG.reportGone, 'not_found')
+  /** 보관함에 PDF 올리기 (서버가 올리기 허락표를 준 새 경로. 덮어쓰기 없음) */
+  private async putPdf(path: string, pdf: Uint8Array): Promise<void> {
+    const sb = this.client()
+    let upErr: unknown = null
+    try {
+      const { error } = await sb.storage
+        .from(REPORT_BUCKET)
+        .upload(path, pdfBlob(pdf), {
+          contentType: 'application/pdf',
+          upsert: false,
+          cacheControl: '3600',
+        })
+      upErr = error
+    } catch (e) {
+      upErr = e
+    }
+    if (upErr) {
+      console.error('[supabase] 보고서 올리기 실패', upErr)
+      throw mapStorageError(upErr, 'upload')
+    }
+  }
+
+  /** 받기 허락표가 있는 경로의 10분짜리 서명 주소 */
+  private async signedUrl(path: string, downloadName?: string): Promise<string> {
     const sb = this.client()
     let res: { data: { signedUrl: string } | null; error: unknown }
     try {
@@ -1198,6 +1230,14 @@ export class SupabaseBackend implements Backend {
       throw mapStorageError(res.error, 'read')
     }
     return res.data.signedUrl
+  }
+
+  /** 10분 동안 열 수 있는 서명 주소 (이 기기가 낸 보고서만). downloadName 을 주면 그 이름으로 받아져요 */
+  async reportFileUrl(path: string, downloadName?: string): Promise<string> {
+    const allowed = await this.allowRead(dateOfPath(path), [path])
+    // 내 보고서로 받은 경로인데 허락이 안 나면, 그사이 지워졌거나(담당이 지움 등) 바뀐 경우예요
+    if (!allowed.has(path)) throw new BackendError('conflict', MSG.reportGone, 'not_found')
+    return this.signedUrl(path, downloadName)
   }
 
   async closeReports(date: ISODate, adminPin: string): Promise<string> {
@@ -1227,6 +1267,118 @@ export class SupabaseBackend implements Backend {
   async changeReportPin(current: string | null, next: string): Promise<void> {
     if (!/^[0-9]{4,8}$/.test(next)) throw new BackendError('invalid', MSG.invalidPin, 'invalid_pin')
     await this.reportCall('am_report_admin_change', { p_current: current || null, p_next: next }, 1)
+  }
+
+  async fetchReportYear(year: number): Promise<ReportYear> {
+    let data: unknown
+    try {
+      data = await this.call('am_report_year', { p_year: year }, 3)
+    } catch (e) {
+      // 순위만 못 보는 거라 '목장보고서를 쓸 수 없어요'가 아니라 순위 안내로
+      if (isMissingFn(e)) throw new BackendError('setup', MSG.oldSchemaYear, (e as BackendError).code)
+      throw e
+    }
+    const rows = asArray(isObject(data) ? data.rows : null)
+      .map((v) => (Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'string' ? { date: v[0], groupId: v[1] } : null))
+      .filter(notNull)
+    return { year, rows }
+  }
+
+  // --- 팀별보고서 ---------------------------------------------------------------
+  //  목장보고서와 같은 보관함·허락표를 써요 (경로 'teams/<팀>/<uuid>.pdf').
+  //  로그인한 사람은 누구나 볼 수 있고, 지우기는 올린 기기(팀 주인 열쇠)나 보고서 담당만.
+
+  /** 팀별보고서 함수 부르기. 서버에 함수가 없으면(예전 schema.sql) 회장에게 다시 Run 해 달라는 안내로 바꿔요 */
+  private async teamCall(fn: string, args: Json, tries = 2, allow?: string | readonly string[]): Promise<unknown> {
+    try {
+      return await this.call(fn, args, tries, allow)
+    } catch (e) {
+      if (isMissingFn(e)) throw new BackendError('setup', MSG.oldSchemaTeams, (e as BackendError).code)
+      throw e
+    }
+  }
+
+  async fetchTeamFiles(): Promise<TeamFile[]> {
+    const owner = teamOwner()
+    const data = await this.teamCall('am_team_list', { p_owners: owner ? [owner] : [] }, 3)
+    return asArray(isObject(data) ? data.files : null)
+      .map(toTeamFile)
+      .filter(notNull)
+  }
+
+  /** 1) am_team_begin: 새 경로·올리기 허락표  2) 보관함에 PDF 올리기  3) am_team_commit: 목록에 적기 */
+  async uploadTeamFile(team: TeamId, pdf: Uint8Array, fileName: string, pages: number): Promise<TeamFile> {
+    if (!isTeamId(team) || !(pdf instanceof Uint8Array) || pdf.byteLength === 0) throw new BackendError('invalid', MSG.invalid, 'invalid')
+    if (pdf.byteLength > REPORT_MAX_BYTES) throw new BackendError('invalid', MSG.fileTooBig, 'too_big')
+    const owner = ensureTeamOwner()
+    const begin = await this.teamCall('am_team_begin', { p_team: team, p_owner: owner }, 2)
+    const path = isObject(begin) ? str(begin.path) : ''
+    if (!path) throw new BackendError('server', MSG.server, 'no_path')
+    try {
+      await this.putPdf(path, pdf)
+    } catch (e) {
+      // 목장보고서 문구 대신 팀별보고서 문구로
+      if (e instanceof BackendError && e.kind === 'setup') throw new BackendError('setup', MSG.oldSchemaTeams, e.code)
+      throw e
+    }
+    const args = {
+      p_team: team,
+      p_path: path,
+      p_file_name: (fileName ?? '').trim().slice(0, 200),
+      p_pages: Math.max(0, Math.round(pages) || 0),
+      p_size: pdf.byteLength,
+      p_owner: owner,
+    }
+    // 끊겨도 같은 경로로 다시 보내요 (위 WRITES 설명)
+    let data: unknown
+    try {
+      data = await this.teamCall('am_team_commit', args, 3)
+    } catch (e) {
+      // 세 번 다 답을 못 받았으면 서버에 들어갔을 수 있어요: '인터넷 연결' 대신 목록을 먼저 보라고
+      if (e instanceof BackendError && e.kind === 'network') throw new BackendError('network', MSG.teamUnsure, 'unknown_outcome')
+      throw e
+    }
+    const file = toTeamFile(isObject(data) ? data.file : null) ?? {
+      id: '',
+      team,
+      fileName: args.p_file_name || '보고서.pdf',
+      pages: args.p_pages,
+      sizeBytes: args.p_size,
+      uploadedAt: new Date().toISOString(),
+      mine: true,
+    }
+    this.notify('teams')
+    return file
+  }
+
+  async deleteTeamFile(id: string, adminPin?: string): Promise<void> {
+    let data: unknown
+    try {
+      data = await this.lane(`team:${id}`, () =>
+        this.teamCall('am_team_delete', { p_id: id, p_owner: teamOwner(), p_admin: adminPin || null }, 2),
+      )
+    } catch (e) {
+      // 목장보고서용 문구('낸 보고서') 대신 팀별보고서 문구로
+      if (e instanceof BackendError && e.code === 'not_owner') throw new BackendError('conflict', MSG.notTeamOwner, 'not_owner')
+      throw e
+    }
+    this.notify('teams')
+    const path = isObject(data) ? data.path : null
+    if (typeof path === 'string' && path) await this.removeObjects([path])
+  }
+
+  async teamFileUrl(id: string): Promise<string> {
+    const data = await this.teamCall('am_team_read', { p_id: id }, 3, 'not_found')
+    if (envelopeError(data) === 'not_found') throw new BackendError('conflict', MSG.teamGone, 'not_found')
+    const path = isObject(data) ? str(data.path) : ''
+    if (!path) throw new BackendError('server', MSG.server, 'no_path')
+    try {
+      return await this.signedUrl(path)
+    } catch (e) {
+      // '그 목장에 다시 올려 달라고…' 대신 팀별보고서 문구로
+      if (e instanceof BackendError && e.code === 'storage_404') throw new BackendError('conflict', MSG.teamFileMissing, e.code)
+      throw e
+    }
   }
 
   // --- 실시간 알림 --------------------------------------------------------------
@@ -1296,6 +1448,7 @@ export class SupabaseBackend implements Backend {
           this.emit('status')
           this.emit('calendar')
           this.emit('reports')
+          this.emit('teams')
         }
         this.subscribedOnce = true
         this.missed = false

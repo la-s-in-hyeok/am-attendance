@@ -1776,10 +1776,39 @@ create table if not exists public.file_tickets (
 );
 create index if not exists file_tickets_expires_idx on public.file_tickets (expires_at);
 
+-- 1년 지나 목록(report_files)에서 정리한 보고서의 '냈다'는 기록 (목장보고서 1년 제출 현황·순위용)
+--  마감할 때 1년(371일) 지난 보고서를 지우면서 주일·목장·낸 시각만 여기로 옮겨요. 파일·이름은 남기지 않아요.
+--  (그래서 지난해 순위도 그대로 볼 수 있어요. 목장을 지워도 기록은 남아요)
+create table if not exists public.report_tally (
+  date        date not null,
+  group_id    uuid not null,
+  uploaded_at timestamptz not null default now(),
+  primary key (date, group_id)
+);
+
+-- 팀별보고서 (팀마다 여러 개. 지우기 전까지 계속 남아요)
+--  team: 팀 열쇠 (worship·media·evangelism·newcomer·season. am__team_ok 가 확인해요)
+--  path: 보관함 안 경로 'teams/<팀 열쇠>/<무작위 uuid>.pdf'
+--  owner_hash: 올린 기기 열쇠의 지문 (지우기는 올린 기기나 보고서 담당만)
+create table if not exists public.team_files (
+  id          uuid primary key default gen_random_uuid(),
+  team        text not null,
+  path        text not null unique,
+  file_name   text not null,
+  pages       integer not null default 0,
+  size_bytes  integer not null default 0,
+  uploaded_at timestamptz not null default now(),
+  owner_hash  text
+);
+create index if not exists team_files_team_idx on public.team_files (team, uploaded_at desc);
+
 alter table public.report_files enable row level security;
 alter table public.report_weeks enable row level security;
 alter table public.file_tickets enable row level security;
-revoke all on table public.report_files, public.report_weeks, public.file_tickets from public, anon, authenticated;
+alter table public.report_tally enable row level security;
+alter table public.team_files enable row level security;
+revoke all on table public.report_files, public.report_weeks, public.file_tickets, public.report_tally, public.team_files
+  from public, anon, authenticated;
 
 -- 보관함 규칙이 부르는 확인: 이 경로에 이 종류의 유효한 허락표가 있는지 (예/아니요만 알려 줘요)
 --  보관함(Storage)은 앱(anon) 권한으로 규칙을 확인하므로 anon 도 부를 수 있어야 해요.
@@ -2047,6 +2076,10 @@ revoke all on function public.am__pin_error(text)                      from publ
 --  · 올리기(insert): 올리기 허락표가 있는 경로만
 --  · 보기(select):  받기·올리기·지우기 허락표가 있는 경로를, 그 허락표가 정한 동작에서만
 --      받기 허락표 → 받기(object.get_authenticated)·서명 주소 만들기(object.sign)
+--                    ·받기 전 파일 정보 확인(object.get_authenticated_info, object.head_authenticated_info)
+--        2026-11-27: Supabase 가 받기 요청을 넘기기 전에 '파일 정보 확인'을 먼저 하도록 바뀌어서,
+--        정보 확인 동작이 빠져 있던 동안 담당의 합친 PDF 받기가 모두 '파일 없음'으로 막혔어요.
+--        정보 확인은 크기·종류 같은 정보만 돌려주고, 같은 받기 허락표가 있어야 통과해요.
 --      올리기 허락표 → 올리기(object.upload), 지우기 허락표 → 지우기(object.delete, object.delete_many)
 --    (올린 직후 결과를 돌려받을 때, 지울 때도 Storage 가 '보기' 규칙을 함께 확인해요)
 --    목록 보기(object.list 등)는 어느 쪽에도 없어서, 허락표가 있어도 목록에는 아무것도 안 나와요
@@ -2083,7 +2116,7 @@ begin
       using (
         bucket_id = 'am-reports'
         and (
-          (public.am__storage_op_in('{object.get_authenticated,object.sign}'::text[]) and public.am__ticket_ok(name, 'read'))
+          (public.am__storage_op_in('{object.get_authenticated,object.get_authenticated_info,object.head_authenticated_info,object.sign}'::text[]) and public.am__ticket_ok(name, 'read'))
           or (public.am__storage_op_in('{object.upload}'::text[]) and public.am__ticket_ok(name, 'upload'))
           or (public.am__storage_op_in('{object.delete,object.delete_many}'::text[]) and public.am__ticket_ok(name, 'delete'))
         )
@@ -2512,7 +2545,7 @@ begin
 
   perform public.am__tickets_gc();
 
-  -- 1년 지난 보고서 정리 (오래된 것부터)
+  -- 1년 지난 보고서 정리 (오래된 것부터). '냈다'는 기록(주일·목장·낸 시각)은 1년 현황용으로 report_tally 에 남겨요
   with old as (
     select f.date, f.group_id
     from public.report_files f
@@ -2523,7 +2556,11 @@ begin
     delete from public.report_files f
     using old
     where f.date = old.date and f.group_id = old.group_id
-    returning f.path
+    returning f.date, f.group_id, f.uploaded_at, f.path
+  ), kept as (
+    insert into public.report_tally (date, group_id, uploaded_at)
+    select del.date, del.group_id, del.uploaded_at from del
+    on conflict (date, group_id) do nothing
   )
   select array_agg(del.path) into v_prune from del;
 
@@ -2542,7 +2579,11 @@ begin
         from storage.objects o
         where o.bucket_id = 'am-reports'
           and o.created_at < now() - interval '1 day'
+          -- 이 앱이 만드는 경로(목장 'reports/…', 팀 'teams/…')만 봐요
+          and (o.name like 'reports/%' or o.name like 'teams/%')
           and not exists (select 1 from public.report_files f where f.path = o.name)
+          -- 팀별보고서 파일도 같은 보관함에 있어요 (목록에 있는 것은 절대 지우지 않아요)
+          and not exists (select 1 from public.team_files t where t.path = o.name)
         order by o.created_at
         limit 200
       ) x;
@@ -2679,6 +2720,330 @@ begin
 end;
 $$;
 
+-- 목장보고서 1년 제출 현황: 그 해(1월~12월) 주일마다 낸 목장 → {"year", "rows": [["YYYY-MM-DD", 목장 id], …]}
+--  누구나(공용 비밀번호) 볼 수 있어요. 주일·목장만 돌려줘요 (파일·이름·낸 사람은 주지 않아요).
+--  지금 목록(report_files)과, 1년 지나 정리한 기록(report_tally)을 합쳐요.
+--  몇 주 중에 냈는지·순위는 앱이 계산해요 (한 목장이라도 낸 주를 '보고서를 받은 주'로 세요).
+create or replace function public.am_report_year(p_code text, p_year integer)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v      text;
+  v_from date;
+  v_to   date;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if p_year is null or p_year < 2000 or p_year > 2100 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  v_from := make_date(p_year, 1, 1);
+  v_to := make_date(p_year + 1, 1, 1);
+
+  return jsonb_build_object(
+    'year', p_year,
+    'rows', coalesce((
+      select jsonb_agg(jsonb_build_array(to_char(x.date, 'YYYY-MM-DD'), x.group_id) order by x.date, x.group_id)
+      from (
+        select f.date, f.group_id from public.report_files f where f.date >= v_from and f.date < v_to
+        union
+        select t.date, t.group_id from public.report_tally t where t.date >= v_from and t.date < v_to
+      ) x
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+--  팀별보고서 (예배팀·미디어팀·전도팀·새가족팀·절기팀)
+--  · 팀마다 여러 개를 올리고, 지우기 전까지 계속 남아요 (목장보고서와 달리 1년 정리·마감이 없어요).
+--  · 앱이 올리는 휴대폰에서 PDF 로 바꿔서, 목장보고서와 같은 비공개 보관함 'am-reports' 의
+--    'teams/<팀 열쇠>/<무작위 uuid>.pdf' 에 올려요. 보관함 규칙·허락표(15분)도 목장보고서와 같아요.
+--  · 목장보고서와 달리, 로그인한 사람(공용 비밀번호)은 누구나 목록(파일 이름·쪽수·올린 날)과 파일을 볼 수 있어요.
+--  · 지우기는 올린 기기(주인 열쇠) 또는 보고서 담당 비밀번호로만 해요.
+--  · 팀 열쇠는 아래 am__team_ok 에 있어요. 팀을 더하거나 바꾸려면 여기와 앱(src/lib/teams.ts)을 같이 고쳐요.
+-- ---------------------------------------------------------------------
+
+-- 정해진 팀 열쇠인지
+create or replace function public.am__team_ok(p_team text)
+returns boolean
+language sql
+immutable
+set search_path = public, extensions
+as $$
+  select p_team is not null and p_team in ('worship', 'media', 'evangelism', 'newcomer', 'season');
+$$;
+
+-- 팀별보고서 한 줄 → 앱이 쓰는 모양 (경로는 주지 않아요. 열 때 am_team_read 가 줘요)
+create or replace function public.am__team_json(f public.team_files, p_mine boolean)
+returns jsonb
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select jsonb_build_object(
+    'id',         f.id,
+    'team',       f.team,
+    'fileName',   f.file_name,
+    'pages',      f.pages,
+    'sizeBytes',  f.size_bytes,
+    'uploadedAt', to_char(f.uploaded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'mine',       coalesce(p_mine, false)
+  );
+$$;
+
+revoke all on function public.am__team_ok(text)                          from public, anon, authenticated;
+revoke all on function public.am__team_json(public.team_files, boolean)  from public, anon, authenticated;
+
+-- 모든 팀의 보고서 (최신순) → {"files": [{id, team, fileName, pages, sizeBytes, uploadedAt, mine}]}
+--  p_owners: 이 기기의 주인 열쇠 (이 기기가 올린 것에 mine = true. 지우기 단추를 보여 주는 데만 써요)
+create or replace function public.am_team_list(p_code text, p_owners text[])
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v      text;
+  v_mine text[];
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  v_mine := public.am__owner_hashes(p_owners);
+  return jsonb_build_object(
+    'files', coalesce((
+      select jsonb_agg(
+               public.am__team_json(f, f.owner_hash is not null and f.owner_hash = any (v_mine))
+               order by f.uploaded_at desc, f.id
+             )
+      from public.team_files f
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- 올리기 시작: 새 경로와 15분짜리 올리기 허락표 → {"ok": true, "path"}
+--  팀 열쇠가 틀렸거나 주인 열쇠 모양이 이상하면 {"error": "invalid"}
+--  앱은 이 경로로 Storage 에 올린 뒤 am_team_commit 을 불러요.
+create or replace function public.am_team_begin(p_code text, p_team text, p_owner text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v      text;
+  v_path text;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if not public.am__team_ok(p_team) or public.am__owner_hash(p_owner) is null then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+
+  perform public.am__tickets_gc();
+  -- 끝나지 않은 올리기 허락표가 너무 많으면 잠시 쉬어요 (목장보고서와 함께 세요)
+  if (select count(*) from public.file_tickets t where t.kind = 'upload' and t.expires_at > now()) >= 200 then
+    return jsonb_build_object('error', 'busy');
+  end if;
+
+  v_path := 'teams/' || p_team || '/' || gen_random_uuid()::text || '.pdf';
+  perform public.am__ticket_give(array[v_path], 'upload', 15);
+  return jsonb_build_object('ok', true, 'path', v_path);
+end;
+$$;
+
+-- 올리기 마치기: Storage 에 올린 파일을 그 팀의 보고서로 적어요 → {"ok": true, "file": 보고서(mine)}
+--  오류: invalid(값이 이상함), expired(올리기 허락표가 없거나 오래됨), not_uploaded(파일이 없음)
+--  같은 요청을 다시 보내도(답이 끊겨 다시 보낸 경우) 이미 적혀 있으면 그대로 ok (같은 기기일 때만).
+create or replace function public.am_team_commit(
+  p_code text, p_team text, p_path text, p_file_name text, p_pages integer, p_size integer, p_owner text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v         text;
+  v_owner   text;
+  v_prefix  text;
+  v_name    text;
+  v_checked boolean := false;
+  v_exists  boolean := false;
+  v_size    bigint;
+  r         public.team_files;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  v_owner := public.am__owner_hash(p_owner);
+  if not public.am__team_ok(p_team) or p_path is null or v_owner is null
+     or p_pages is null or p_pages < 0 or p_pages > 5000
+     or p_size is null or p_size < 0 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  v_prefix := 'teams/' || p_team || '/';
+  if left(p_path, length(v_prefix)) <> v_prefix
+     or substr(p_path, length(v_prefix) + 1) !~ '^[0-9a-f-]{36}\.pdf$' then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('am_team'), hashtext(p_path));
+
+  -- 이미 적혀 있는 파일 (같은 요청을 다시 보낸 경우): 올린 기기가 같을 때만 ok
+  select * into r from public.team_files f where f.path = p_path;
+  if found then
+    if r.owner_hash is distinct from v_owner then
+      return jsonb_build_object('error', 'invalid');
+    end if;
+    delete from public.file_tickets t where t.path = p_path and t.kind = 'upload';
+    return jsonb_build_object('ok', true, 'file', public.am__team_json(r, true));
+  end if;
+
+  -- 올리기 허락표: 끝난 지 30분까지는 봐줘요 (큰 파일을 느린 인터넷으로 올린 경우)
+  if not exists (
+    select 1 from public.file_tickets t
+    where t.path = p_path and t.kind = 'upload' and t.expires_at > now() - interval '30 minutes'
+  ) then
+    return jsonb_build_object('error', 'expired');
+  end if;
+
+  -- 파일이 정말 올라갔는지 Storage 목록에서 확인해요 (볼 수 없는 서버면 건너뛰어요)
+  begin
+    if public.am__can_see_storage() then
+      select true,
+             case when o.metadata ->> 'size' ~ '^[0-9]{1,12}$' then (o.metadata ->> 'size')::bigint end
+        into v_exists, v_size
+        from storage.objects o
+       where o.bucket_id = 'am-reports' and o.name = p_path;
+      v_exists := coalesce(v_exists, false);
+      v_checked := true;
+    end if;
+  exception when others then
+    v_checked := false;
+    v_exists := false;
+    v_size := null;
+  end;
+  if v_checked and not v_exists then
+    return jsonb_build_object('error', 'not_uploaded');
+  end if;
+
+  -- 파일 이름: 보이지 않는 글자·글자 방향을 뒤집는 글자는 빼고(모두에게 보이는 이름이라 속임 막기),
+  -- 앞뒤 빈칸 정리, 최대 200자
+  v_name := regexp_replace(coalesce(p_file_name, ''), '[[:cntrl:]]', '', 'g');
+  v_name := regexp_replace(v_name, U&'[\061C\200E\200F\202A-\202E\2066-\2069]', '', 'g');
+  v_name := left(regexp_replace(v_name, '^[[:space:]]+|[[:space:]]+$', '', 'g'), 200);
+  if v_name = '' then
+    v_name := '보고서.pdf';
+  end if;
+
+  insert into public.team_files (team, path, file_name, pages, size_bytes, uploaded_at, owner_hash)
+  values (p_team, p_path, v_name, p_pages, least(coalesce(v_size, p_size), 2147483647)::integer, now(), v_owner)
+  returning * into r;
+
+  delete from public.file_tickets t where t.path = p_path and t.kind = 'upload';
+  return jsonb_build_object('ok', true, 'file', public.am__team_json(r, true));
+end;
+$$;
+
+-- 팀별보고서 지우기 → {"ok": true, "path": 지울 파일 경로 | null}
+--  올린 기기(p_owner 열쇠)이거나, 맞는 보고서 담당 비밀번호(p_admin)가 있어야 해요.
+--  다른 기기가 올린 것이면 {"error": "not_owner"}, 담당 비밀번호가 틀리면 {"error": "bad_pin" | "pin_locked" | "pin_unset"}
+--  이미 없으면 path 는 null. 앱이 그 경로의 파일을 지우도록 지우기 허락표를 줘요.
+create or replace function public.am_team_delete(p_code text, p_id uuid, p_owner text, p_admin text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v       text;
+  v_owner text;
+  v_admin boolean := false;
+  v_cur   text;
+  v_path  text;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if p_id is null then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  -- 담당 비밀번호를 보냈으면 확인해요 (틀리면 기록이 남아요)
+  if nullif(p_admin, '') is not null then
+    v := public.am__verify_admin(p_admin);
+    if v <> 'ok' then
+      return public.am__pin_error(v);
+    end if;
+    v_admin := true;
+  end if;
+  v_owner := public.am__owner_hash(p_owner);
+
+  select f.owner_hash into v_cur from public.team_files f where f.id = p_id for update;
+  if not found then
+    return jsonb_build_object('ok', true, 'path', null);
+  end if;
+  if not v_admin and (v_owner is null or v_cur is distinct from v_owner) then
+    return jsonb_build_object('error', 'not_owner');
+  end if;
+
+  delete from public.team_files f where f.id = p_id returning f.path into v_path;
+
+  perform public.am__tickets_gc();
+  if v_path is not null then
+    perform public.am__ticket_give(array[v_path], 'delete', 15);
+  end if;
+  return jsonb_build_object('ok', true, 'path', v_path);
+end;
+$$;
+
+-- 팀별보고서 열기: 그 파일의 받기 허락표(15분) → {"ok": true, "path"} (앱이 10분짜리 서명 주소를 만들어요)
+--  로그인한 사람은 누구나 열 수 있어요. 이미 지워졌으면 {"error": "not_found"}
+create or replace function public.am_team_read(p_code text, p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v      text;
+  v_path text;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if p_id is null then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  select f.path into v_path from public.team_files f where f.id = p_id;
+  if v_path is null then
+    return jsonb_build_object('error', 'not_found');
+  end if;
+  perform public.am__tickets_gc();
+  perform public.am__ticket_give(array[v_path], 'read', 15);
+  return jsonb_build_object('ok', true, 'path', v_path);
+end;
+$$;
+
 -- 앱(anon)에게는 위 am_ 함수만 열어 줘요
 revoke all on function public.am_login(text)                                    from public;
 revoke all on function public.am_change_passcode(text, text)                    from public;
@@ -2713,6 +3078,12 @@ revoke all on function public.am_report_reopen(text, date, text)                
 revoke all on function public.am_report_admin_check(text, text)                 from public;
 revoke all on function public.am_report_admin_change(text, text, text)          from public;
 revoke all on function public.am_report_admin_state(text)                       from public;
+revoke all on function public.am_report_year(text, integer)                     from public;
+revoke all on function public.am_team_list(text, text[])                        from public;
+revoke all on function public.am_team_begin(text, text, text)                   from public;
+revoke all on function public.am_team_commit(text, text, text, text, integer, integer, text) from public;
+revoke all on function public.am_team_delete(text, uuid, text, text)            from public;
+revoke all on function public.am_team_read(text, uuid)                          from public;
 revoke all on function public.am_push_targets(date, uuid, text, text)           from public, anon, authenticated;
 revoke all on function public.am_push_forget(text)                              from public, anon, authenticated;
 
@@ -2749,6 +3120,12 @@ grant execute on function public.am_report_reopen(text, date, text)             
 grant execute on function public.am_report_admin_check(text, text)                 to anon, authenticated;
 grant execute on function public.am_report_admin_change(text, text, text)          to anon, authenticated;
 grant execute on function public.am_report_admin_state(text)                       to anon, authenticated;
+grant execute on function public.am_report_year(text, integer)                     to anon, authenticated;
+grant execute on function public.am_team_list(text, text[])                        to anon, authenticated;
+grant execute on function public.am_team_begin(text, text, text)                   to anon, authenticated;
+grant execute on function public.am_team_commit(text, text, text, text, integer, integer, text) to anon, authenticated;
+grant execute on function public.am_team_delete(text, uuid, text, text)            to anon, authenticated;
+grant execute on function public.am_team_read(text, uuid)                          to anon, authenticated;
 grant execute on function public.am_push_targets(date, uuid, text, text)           to service_role;
 grant execute on function public.am_push_forget(text)                              to service_role;
 
@@ -2785,6 +3162,9 @@ notify pgrst, 'reload schema';
 --  한 목장의 보고서를 '안 냄'으로 되돌리기 (목장 이름·날짜를 바꿔서. 파일은 Storage → am-reports 에서 따로 지워도 돼요)
 --  (앱에서는 낸 사람이 지우거나, 보고서 담당이 '담당 비밀번호로 지우기'로 지울 수 있어요)
 --    delete from public.report_files where date = '2026-11-22' and group_id = (select id from public.groups where name = '사랑' limit 1);
+--
+--  팀별보고서 목록 보기 (최신순. 파일 내용은 Storage → am-reports → teams 에서만 볼 수 있어요)
+--    select team as 팀, file_name as 파일, pages as 쪽, uploaded_at as 올린때 from public.team_files order by uploaded_at desc;
 --
 --  목장보고서 올리기·받기가 '허락'이 없다고 계속 실패할 때 → 허락표 비우기 (앱에서 다시 누르면 새로 만들어요)
 --    delete from public.file_tickets;

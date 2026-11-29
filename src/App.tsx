@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { isAttendTab, useStore, type Tab } from './store'
+import { isAttendTab, isReportTab, useStore, type Tab } from './store'
 import { Icon, SyncBadge, Toasts, type IconName } from './components/ui'
 import { LoginPage } from './pages/LoginPage'
 import { AttendPage } from './pages/AttendPage'
@@ -7,17 +7,21 @@ import { ReportPage } from './pages/ReportPage'
 import { StatsPage } from './pages/StatsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { GroupReportPage } from './pages/GroupReportPage'
+import { TeamReportPage } from './pages/TeamReportPage'
 import { ManagePage } from './pages/ManagePage'
 import { CompletionAlerts } from './components/notify/CompletionAlerts'
 import { NotifyGate } from './components/notify/NotifyGate'
 
-/** 큰 탭(아래 탭·PC 왼쪽 메뉴). 출석부 안에는 출석·출석보고·통계가 있어요 (AttendSectionTabs) */
+/**
+ * 큰 탭(아래 탭·PC 왼쪽 메뉴). 출석부 안에는 출석·출석보고·통계가 (AttendSectionTabs),
+ * 보고서 안에는 목장보고서·팀별보고서가 있어요 (ReportSectionTabs)
+ */
 type Section = Extract<Tab, 'attend' | 'calendar' | 'groupReport' | 'manage'>
 
 const TABS: { id: Section; label: string; icon: IconName }[] = [
   { id: 'attend', label: '출석부', icon: 'users' },
   { id: 'calendar', label: '캘린더', icon: 'calendar' },
-  { id: 'groupReport', label: '목장보고서', icon: 'folder' },
+  { id: 'groupReport', label: '보고서', icon: 'folder' },
   { id: 'manage', label: '관리', icon: 'settings' },
 ]
 
@@ -27,6 +31,7 @@ export default function App() {
   const bootError = useStore((s) => s.bootError)
   const tab = useStore((s) => s.tab)
   const attendTab = useStore((s) => s.attendTab)
+  const reportTab = useStore((s) => s.reportTab)
   const goTab = useStore((s) => s.goTab)
   const groupId = useStore((s) => s.groupId)
   const openGroup = useStore((s) => s.openGroup)
@@ -126,13 +131,13 @@ export default function App() {
     }
   }, [groupId, openGroup])
 
-  /** 지금 켜져 있는 큰 탭 (출석·출석보고·통계는 모두 '출석부') */
-  const section: Section = isAttendTab(tab) ? 'attend' : tab
+  /** 지금 켜져 있는 큰 탭 (출석·출석보고·통계는 모두 '출석부', 목장보고서·팀별보고서는 '보고서') */
+  const section: Section = isAttendTab(tab) ? 'attend' : isReportTab(tab) ? 'groupReport' : tab
   /**
-   * 큰 탭을 누를 때: 출석부는 마지막으로 보던 안쪽 탭(출석·출석보고·통계)으로.
+   * 큰 탭을 누를 때: 출석부·보고서는 마지막으로 보던 안쪽 탭으로.
    * 목장 화면 닫기·'뒤로 가기' 기록 정리·맨 위로는 store 의 goTab 이 해요
    */
-  const goSection = (id: Section) => goTab(id === 'attend' ? attendTab : id)
+  const goSection = (id: Section) => goTab(id === 'attend' ? attendTab : id === 'groupReport' ? reportTab : id)
 
   if (!authed)
     return (
@@ -195,6 +200,7 @@ export default function App() {
           {tab === 'stats' && <StatsPage />}
           {tab === 'calendar' && <CalendarPage />}
           {tab === 'groupReport' && <GroupReportPage />}
+          {tab === 'teamReport' && <TeamReportPage />}
           {tab === 'manage' && <ManagePage />}
         </main>
 
@@ -212,7 +218,7 @@ export default function App() {
                   type="button"
                   onClick={() => goSection(t.id)}
                   aria-current={on ? 'page' : undefined}
-                  // 4칸이라 320px 폭에서 한 칸이 80px: '목장보고서'도 한 줄에 들어가게 줄바꿈을 막는다
+                  // 4칸이라 320px 폭에서 한 칸이 80px: 이름이 한 줄에 들어가게 줄바꿈을 막는다
                   className={`flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[13px] leading-none tracking-tight whitespace-nowrap transition ${
                     on ? 'font-bold text-brand' : 'font-medium text-ink-3'
                   }`}

@@ -159,7 +159,7 @@ function PinForm({
         </p>
         <p className="mt-1 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
           <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
-          마감·합친 PDF는 보고서 담당만 할 수 있어요. 한 번 맞게 넣으면 앱을 다시 열 때까지 기억해요.
+          마감·합친 PDF·남이 올린 보고서 지우기는 보고서 담당만 할 수 있어요. 한 번 맞게 넣으면 앱을 다시 열 때까지 기억해요.
         </p>
         <div className="mt-5 flex gap-2">
           <Button variant="secondary" className="flex-1" onClick={onClose}>

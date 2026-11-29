@@ -92,3 +92,36 @@ export function ensureOwner(date: ISODate, groupId: string): string {
 export function dateOfPath(path: string): ISODate | null {
   return /^reports\/(\d{4}-\d{2}-\d{2})\//.exec(path)?.[1] ?? null
 }
+
+/*
+ * 팀별보고서 '주인 열쇠': 이 기기에 하나 (팀·파일마다 따로 두지 않아요).
+ * 올릴 때 보내서 서버가 지문만 적어 두고, 목록을 받을 때 보내면 이 기기가 올린 것에 '지우기'가 보여요.
+ * 열쇠를 잃으면(사이트 데이터 지우기 등) 보고서 담당만 지울 수 있어요. 보기는 누구나 돼요.
+ */
+const TEAM_KEY = 'am-attendance:team-owner'
+let teamMemory: string | null = null
+
+/** 이 기기의 팀별보고서 열쇠 (아직 없으면 null) */
+export function teamOwner(): string | null {
+  try {
+    const v = localStorage.getItem(TEAM_KEY)
+    if (v && /^[A-Za-z0-9_-]{32,128}$/.test(v)) return v
+  } catch {
+    /* localStorage 를 못 쓰면 메모리 것 */
+  }
+  return teamMemory
+}
+
+/** 올리기 전에: 있으면 그 열쇠, 없으면 새로 만들어 저장해요 */
+export function ensureTeamOwner(): string {
+  const have = teamOwner()
+  if (have) return have
+  const secret = newSecret()
+  teamMemory = secret
+  try {
+    localStorage.setItem(TEAM_KEY, secret)
+  } catch {
+    /* 메모리에만 (새로고침하면 사라져서, 그 뒤에는 보고서 담당만 지울 수 있어요) */
+  }
+  return secret
+}

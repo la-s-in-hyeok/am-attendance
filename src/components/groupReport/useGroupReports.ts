@@ -82,6 +82,10 @@ interface ReportsState {
   verifyPin(pin: string): Promise<PinCheck>
   /** 담당 비밀번호를 바꾼 뒤: 새 비밀번호를 기억해요 */
   rememberPin(pin: string): void
+  /** 기억해 둔 담당 비밀번호 (팀별보고서 지우기처럼 다른 화면에서 담당으로 할 때. 상태에는 두지 않아요) */
+  pinNow(): string | null
+  /** 담당 비밀번호가 틀렸다는 답을 받았을 때: 잊고 다시 묻게 해요 */
+  forgetPin(): void
   reset(): void
 }
 
@@ -449,6 +453,14 @@ export const useGroupReports = create<ReportsState>((set, get) => {
     rememberPin(pin) {
       adminPin = pin
       set({ hasPin: true })
+    },
+
+    pinNow() {
+      return adminPin
+    },
+
+    forgetPin() {
+      forgetPin()
     },
 
     reset() {

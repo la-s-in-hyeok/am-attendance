@@ -181,3 +181,30 @@ export interface ReportWeek {
   closedAt: string | null
   files: ReportFile[]
 }
+
+/** 한 해 동안 낸 목장보고서 (주일·목장만. 1년 제출 현황·순위용) */
+export interface ReportYear {
+  year: number
+  rows: { date: ISODate; groupId: string }[]
+}
+
+/* ───────────── 팀별보고서 (팀마다 여러 개, 지우기 전까지 계속) ───────────── */
+
+/** 팀 열쇠 (서버 am__team_ok 와 같아요. 이름은 src/lib/teams.ts) */
+export type TeamId = 'worship' | 'media' | 'evangelism' | 'newcomer' | 'season'
+
+/**
+ * 팀이 올린 보고서 (서버에는 변환된 PDF 만 있어요).
+ * 로그인한 사람은 누구나 볼 수 있어요. 지우기는 올린 기기(mine)나 보고서 담당만
+ */
+export interface TeamFile {
+  id: string
+  team: TeamId
+  /** 올린 원래 파일 이름 (예: '예배팀 1월 보고서.hwp') */
+  fileName: string
+  pages: number
+  sizeBytes: number
+  uploadedAt: string
+  /** 이 기기에서 올렸는지 */
+  mine: boolean
+}

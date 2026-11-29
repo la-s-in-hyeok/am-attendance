@@ -11,15 +11,19 @@ import {
   type Member,
   type ReportFile,
   type ReportWeek,
+  type ReportYear,
   type SaveNoteResult,
+  type TeamFile,
+  type TeamId,
   type WeekNote,
 } from '../lib/types'
+import { isTeamId } from '../lib/teams'
 import type { Backend, ChangeScope, GroupDayAction, GroupDayResult, Roster } from './types'
 import { parseNotice } from '../lib/push'
 import { addDays, todayKST } from '../lib/dates'
 import { newId } from '../lib/id'
 import { deleteReportBlobs, getReportBlob, listReportPaths, putReportBlob } from './reportsLocalStore'
-import { dateOfPath, ensureOwner, ownerFor, ownersFor } from './reportOwners'
+import { dateOfPath, ensureOwner, ensureTeamOwner, ownerFor, ownersFor, teamOwner } from './reportOwners'
 
 /**
  * 체험 모드: 이 브라우저의 localStorage 에만 저장한다.
@@ -35,6 +39,8 @@ const NOTE_MAX_BYTES = 300_000
 const RESTORE_DAYS = 30
 /** 목장보고서 목록 (PDF 바이트는 IndexedDB: reportsLocalStore.ts) */
 const REPORTS_KEY = `${KEY}:reports`
+/** 팀별보고서 목록 (PDF 바이트는 목장보고서와 같은 IndexedDB 에 'teams/…' 경로로) */
+const TEAMS_KEY = `${KEY}:teams`
 /** 보고서 PDF 하나의 최대 크기 (서버 보관함과 같게 45MB) */
 const REPORT_MAX_BYTES = 45 * 1024 * 1024
 /** 이 날수보다 오래된 주의 보고서는 마감할 때 정리해요 (서버와 같게 1년) */
@@ -53,6 +59,19 @@ interface StoredReportFile {
   sizeBytes: number
   uploadedAt: string
   /** 낸 기기 주인 열쇠의 지문 (서버의 owner_hash 와 같은 역할). 없으면 아무의 것도 아니에요 */
+  ownerHash?: string
+}
+
+/** 체험 모드에 저장한 팀별보고서 한 개 (localStorage `${TEAMS_KEY}` 의 배열) */
+interface StoredTeamFile {
+  id: string
+  team: TeamId
+  path: string
+  fileName: string
+  pages: number
+  sizeBytes: number
+  uploadedAt: string
+  /** 올린 기기 열쇠의 지문 */
   ownerHash?: string
 }
 
@@ -95,7 +114,7 @@ interface LocalData {
   reportPin?: string
 }
 
-const SCOPES: ChangeScope[] = ['roster', 'attendance', 'notes', 'status', 'calendar', 'reports']
+const SCOPES: ChangeScope[] = ['roster', 'attendance', 'notes', 'status', 'calendar', 'reports', 'teams']
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -217,6 +236,25 @@ function readReports(): StoredReports {
 function writeReports(r: StoredReports) {
   try {
     localStorage.setItem(REPORTS_KEY, JSON.stringify(r))
+  } catch {
+    throw quotaError()
+  }
+}
+
+function readTeams(): StoredTeamFile[] {
+  try {
+    const raw = localStorage.getItem(TEAMS_KEY)
+    const v = raw ? (JSON.parse(raw) as unknown) : null
+    return Array.isArray(v) ? (v as StoredTeamFile[]).filter((f) => f && typeof f.id === 'string' && isTeamId(f.team) && typeof f.path === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** 팀별보고서 목록 쓰기. 저장 공간이 모자라면 오류 */
+function writeTeams(list: StoredTeamFile[]) {
+  try {
+    localStorage.setItem(TEAMS_KEY, JSON.stringify(list))
   } catch {
     throw quotaError()
   }
@@ -853,6 +891,8 @@ export class LocalBackend implements Backend {
       try {
         const referenced = new Set(Object.values(r.files).map((f) => f.path))
         for (const p of await listReportPaths()) {
+          // 같은 보관함에 있는 팀별보고서('teams/…')는 여기서 정리하지 않아요
+          if (!p.startsWith('reports/')) continue
           const d = /^reports\/(\d{4}-\d{2}-\d{2})\//.exec(p)?.[1]
           if (referenced.has(p)) continue
           if (!d || d < cutoff || r.weeks[d]?.closedAt) prune.push(p)
@@ -895,5 +935,101 @@ export class LocalBackend implements Backend {
     if (this.savedPin()) this.verifyPin(current)
     this.data.reportPin = next
     this.persist()
+  }
+
+  async fetchReportYear(year: number): Promise<ReportYear> {
+    await this.ready
+    const from = `${year}-01-01`
+    const to = `${year + 1}-01-01`
+    const rows = Object.values(readReports().files)
+      .filter((f) => f.date >= from && f.date < to)
+      .map((f) => ({ date: f.date, groupId: f.groupId }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.groupId.localeCompare(b.groupId))
+    return { year, rows }
+  }
+
+  /* ── 팀별보고서 (서버 am_team_* 와 같은 규칙: 누구나 보기, 지우기는 올린 기기나 담당) ── */
+
+  async fetchTeamFiles(): Promise<TeamFile[]> {
+    await this.ready
+    const owner = teamOwner()
+    const mine = owner ? await ownerHash(owner) : null
+    return readTeams()
+      .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || a.id.localeCompare(b.id))
+      .map((f) => ({
+        id: f.id,
+        team: f.team,
+        fileName: f.fileName,
+        pages: f.pages,
+        sizeBytes: f.sizeBytes,
+        uploadedAt: f.uploadedAt,
+        mine: !!mine && f.ownerHash === mine,
+      }))
+  }
+
+  uploadTeamFile(team: TeamId, pdf: Uint8Array, fileName: string, pages: number): Promise<TeamFile> {
+    return this.inReportQueue(async () => {
+      await this.ready
+      if (!isTeamId(team) || !(pdf instanceof Uint8Array) || pdf.byteLength === 0) throw invalidError()
+      if (pdf.byteLength > REPORT_MAX_BYTES) {
+        throw new LocalError('invalid', '파일이 너무 커요 (최대 45MB). 쪽수를 줄이거나 나눠서 올려 주세요.', 'too_big')
+      }
+      const hash = await ownerHash(ensureTeamOwner())
+      const id = newId()
+      const path = `teams/${team}/${newId()}.pdf`
+      const kept = await putReportBlob(path, pdf)
+      if (!kept) console.info('[체험 모드] 이 브라우저에 파일을 저장하지 못해서 메모리에만 뒀어요. 새로고침하면 사라져요.')
+      const stored: StoredTeamFile = {
+        id,
+        team,
+        path,
+        fileName:
+          (fileName ?? '')
+            .replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+            .trim()
+            .slice(0, 200) || '보고서.pdf',
+        pages: Math.max(0, Math.round(pages) || 0),
+        sizeBytes: pdf.byteLength,
+        uploadedAt: new Date().toISOString(),
+        ownerHash: hash,
+      }
+      try {
+        writeTeams([...readTeams(), stored])
+      } catch (e) {
+        await deleteReportBlobs([path])
+        throw e
+      }
+      this.channel?.postMessage('teams')
+      return { id, team, fileName: stored.fileName, pages: stored.pages, sizeBytes: stored.sizeBytes, uploadedAt: stored.uploadedAt, mine: true }
+    })
+  }
+
+  deleteTeamFile(id: string, adminPin?: string): Promise<void> {
+    return this.inReportQueue(async () => {
+      if (adminPin) this.verifyPin(adminPin)
+      const list = readTeams()
+      const cur = list.find((f) => f.id === id)
+      if (!cur) return
+      if (!adminPin) {
+        const owner = teamOwner()
+        if (!owner || !cur.ownerHash || cur.ownerHash !== (await ownerHash(owner))) {
+          throw new LocalError('conflict', '다른 기기에서 올린 보고서예요. 올린 사람이나 보고서 담당만 지울 수 있어요', 'not_owner')
+        }
+      }
+      writeTeams(list.filter((f) => f.id !== id))
+      await deleteReportBlobs([cur.path])
+      this.channel?.postMessage('teams')
+    })
+  }
+
+  /** 체험 모드: blob: 주소 (다 쓰면 부르는 쪽이 URL.revokeObjectURL 로 풀어 주세요) */
+  async teamFileUrl(id: string): Promise<string> {
+    const f = readTeams().find((x) => x.id === id)
+    if (!f) throw new LocalError('conflict', '이미 지워진 보고서예요. 목록을 새로 받았어요.', 'not_found')
+    const bytes = await getReportBlob(f.path)
+    if (!bytes) {
+      throw new LocalError('server', '체험 모드라 이 기기에서 파일이 사라졌어요 (새로고침하면 지워질 수 있어요). 다시 올려 주세요.', 'gone')
+    }
+    return URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/pdf' }))
   }
 }

@@ -9,14 +9,24 @@ import { mergeWeekNote } from './lib/notes'
 import { removalDate, rosterChangeFrom } from './lib/roster'
 import { currentPushEndpoint, disableNotifications } from './lib/push'
 
-/** 화면(탭). 출석부 안에 attend(출석)·report(출석보고)·stats(통계)가 있고, 그 밖에 캘린더·목장보고서·관리 */
-export type Tab = 'attend' | 'report' | 'stats' | 'calendar' | 'groupReport' | 'manage'
+/**
+ * 화면(탭). 출석부 안에 attend(출석)·report(출석보고)·stats(통계)가 있고,
+ * 보고서 안에 groupReport(목장보고서)·teamReport(팀별보고서)가 있어요. 그 밖에 캘린더·관리
+ */
+export type Tab = 'attend' | 'report' | 'stats' | 'calendar' | 'groupReport' | 'teamReport' | 'manage'
 /** 출석부 안쪽 탭 */
 export type AttendTab = 'attend' | 'report' | 'stats'
+/** 보고서 안쪽 탭 */
+export type ReportTab = 'groupReport' | 'teamReport'
 
 /** 출석부 안쪽 탭(출석·출석보고·통계)인지 */
 export function isAttendTab(t: Tab): t is AttendTab {
   return t === 'attend' || t === 'report' || t === 'stats'
+}
+
+/** 보고서 안쪽 탭(목장보고서·팀별보고서)인지 */
+export function isReportTab(t: Tab): t is ReportTab {
+  return t === 'groupReport' || t === 'teamReport'
 }
 export type SyncState = 'idle' | 'saving' | 'error'
 
@@ -106,6 +116,8 @@ interface State {
   tab: Tab
   /** 출석부 안쪽 탭 중 마지막으로 본 것 (아래 '출석부' 탭을 누르면 여기로 돌아와요) */
   attendTab: AttendTab
+  /** 보고서 탭에서 마지막으로 보던 안쪽 탭 (목장보고서·팀별보고서) */
+  reportTab: ReportTab
   /** 열어 둔 목장 (출석 탭) */
   groupId: string | null
   /** 지금 켜져 있는 탭을 한 번 더 누른 횟수 (캘린더는 이걸 보고 회의록을 닫고 달력으로 돌아가요) */
@@ -189,7 +201,7 @@ export const useStore = create<State>((set, get) => {
    * 화면에 먼저 반영한 변경의 '번호'. 서버에서 새로 받아온 내용이 도착했을 때,
    * 받기 시작한 뒤에 이 기기에서 바뀐 것이 있으면 덮어쓰지 않고 한 번 더 받는다.
    */
-  const seq: Record<ChangeScope, number> = { roster: 0, attendance: 0, notes: 0, status: 0, calendar: 0, reports: 0 }
+  const seq: Record<ChangeScope, number> = { roster: 0, attendance: 0, notes: 0, status: 0, calendar: 0, reports: 0, teams: 0 }
   const bump = (scope: ChangeScope) => {
     seq[scope]++
   }
@@ -399,6 +411,7 @@ export const useStore = create<State>((set, get) => {
     autoDate: currentSunday(),
     tab: 'attend',
     attendTab: 'attend',
+    reportTab: 'groupReport',
     tabRetap: 0,
     groupId: null,
     sync: 'idle',
@@ -452,7 +465,7 @@ export const useStore = create<State>((set, get) => {
       unsubscribe?.()
       unsubscribe = null
       clearTimers()
-      set({ authed: false, passcode: null, groups: [], members: [], records: {}, notes: {}, groupDays: {}, groupId: null, tab: 'attend', attendTab: 'attend' })
+      set({ authed: false, passcode: null, groups: [], members: [], records: {}, notes: {}, groupDays: {}, groupId: null, tab: 'attend', attendTab: 'attend', reportTab: 'groupReport' })
     },
 
     async changePasscode(current, next) {
@@ -569,7 +582,12 @@ export const useStore = create<State>((set, get) => {
       if (next < get().loadedFrom) void get().ensureLoadedFrom(`${next.slice(0, 4)}-01-01`)
     },
     setTab(t) {
-      set({ tab: t, groupId: t === 'attend' ? get().groupId : null, ...(isAttendTab(t) ? { attendTab: t } : {}) })
+      set({
+        tab: t,
+        groupId: t === 'attend' ? get().groupId : null,
+        ...(isAttendTab(t) ? { attendTab: t } : {}),
+        ...(isReportTab(t) ? { reportTab: t } : {}),
+      })
     },
     goTab(t) {
       const { tab, groupId } = get()

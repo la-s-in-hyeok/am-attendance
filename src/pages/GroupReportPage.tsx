@@ -8,8 +8,10 @@ import { GroupSheet } from '../components/groupReport/GroupSheet'
 import { CloseBar, MergedBar } from '../components/groupReport/ReportBar'
 import { PinSheet } from '../components/groupReport/PinSheet'
 import { kstDateTime } from '../components/groupReport/format'
+import { YearRanking } from '../components/groupReport/YearRanking'
+import { ReportSectionTabs } from '../components/AttendSectionTabs'
 
-/** 목장보고서 탭: 이번 주 목장별 제출 현황 · 올리기 · 마감하고 한 PDF로 합치기 */
+/** 목장보고서 탭: 이번 주 목장별 제출 현황 · 올리기 · 마감하고 한 PDF로 합치기 · 1년 제출 순위 */
 export function GroupReportPage() {
   const mode = useStore((s) => s.backend.mode)
   const date = useStore((s) => s.date)
@@ -68,7 +70,7 @@ export function GroupReportPage() {
 
   return (
     <div className="anim-fade">
-      <PageHeader title="목장보고서" sub={mode === 'local' ? '체험 모드: 올린 파일은 이 기기에만 있어요' : undefined}>
+      <PageHeader title="목장보고서" nav={<ReportSectionTabs />} sub={mode === 'local' ? '체험 모드: 올린 파일은 이 기기에만 있어요' : undefined}>
         <WeekSwitcher noun="보고서" />
       </PageHeader>
 
@@ -120,6 +122,7 @@ export function GroupReportPage() {
               보고서는 낸 사람(올린 휴대폰)만 열어 볼 수 있어요. 마감·합친 PDF는 보고서 담당만 할 수 있어요.
             </span>
           </p>
+          <YearRanking year={Number(date.slice(0, 4))} groups={groups} refreshKey={`${date}|${partsKey}`} />
           {closed ? <MergedBar date={date} merge={merge} parts={parts} /> : <CloseBar date={date} groups={groups} missing={missing} submitted={parts.length} />}
         </>
       )}

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ISODate } from '../../lib/types'
 import { useStore } from '../../store'
-import { useGroupReports } from './useGroupReports'
+import type { UploadOutcome } from './useGroupReports'
 import { MAX_PDF_BYTES } from './format'
 
 /*
  * 보고서 올리기 흐름: 파일 고르기 → PDF로 바꾸기(진행 표시) → 미리 보기 → [이대로 제출] → 올리기.
  * 변환 모듈(src/lib/convert)은 크니까 처음 쓸 때만 내려받아요 (import()).
+ * 목장보고서·팀별보고서가 같이 써요 (올리는 곳만 upload 로 받아요).
  */
 
 /** 변환 결과 중 화면에 쓰는 것 */
@@ -59,12 +59,20 @@ function convertCode(e: unknown): string | undefined {
   return x && typeof x.code === 'string' && x.name === 'ConvertError' ? x.code : undefined
 }
 
-export function useUploadFlow(date: ISODate, groupId: string, groupName: string, onDone: () => void) {
+/**
+ * upload: 바꾼 PDF 를 올리는 곳 (실패는 그 안에서 알리고 'fail'),
+ * successText: 다 올리면 띄울 안내, onDone: 다 올린 뒤 (창 닫기 등)
+ */
+export function useUploadFlow(upload: (result: Converted) => Promise<UploadOutcome>, successText: string, onDone: () => void) {
   const [state, setState] = useState<FlowState>({ step: 'idle' })
   /** 창을 닫거나 다른 파일을 고르면 하던 변환 결과는 버려요 */
   const run = useRef(0)
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
+  const uploadRef = useRef(upload)
+  uploadRef.current = upload
+  const textRef = useRef(successText)
+  textRef.current = successText
 
   useEffect(
     () => () => {
@@ -133,9 +141,11 @@ export function useUploadFlow(date: ISODate, groupId: string, groupName: string,
     const result = state.result
     const my = ++run.current
     setState({ step: 'uploading', result })
-    const outcome = await useGroupReports.getState().upload(date, groupId, result.pdf, result.fileName, result.pages)
+    // 올리는 사이 다른 팀을 골라도 누를 때의 문구로 알려요
+    const text = textRef.current
+    const outcome = await uploadRef.current(result)
     if (outcome === 'ok') {
-      useStore.getState().toast(`${groupName} 목장 보고서를 냈어요`, 'success')
+      useStore.getState().toast(text, 'success')
       if (run.current === my) {
         setState({ step: 'idle' })
         onDoneRef.current()
@@ -144,7 +154,7 @@ export function useUploadFlow(date: ISODate, groupId: string, groupName: string,
     }
     if (run.current !== my) return
     setState(outcome === 'closed' ? { step: 'closed' } : { step: 'preview', result })
-  }, [state, date, groupId, groupName])
+  }, [state])
 
   const reset = useCallback(() => {
     run.current++

@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useActiveGroups } from '../hooks'
 import { Button, Card, Confirm, Empty, Icon, PageHeader, WeekSwitcher } from '../components/ui'
-import { mergeKey, useGroupReports, type MergePart, type MergeState } from '../components/groupReport/useGroupReports'
-import { ReportTiles } from '../components/groupReport/ReportTiles'
+import { mergeKey, useGroupReports, type MergePart } from '../components/groupReport/useGroupReports'
 import { GroupSheet } from '../components/groupReport/GroupSheet'
-import { CloseBar, MergedBar } from '../components/groupReport/ReportBar'
+import { ClosedLetter, CloseAction } from '../components/groupReport/ReportBar'
+import { ComposeShortcut, InboxCard, MissingLine, PendingSenders } from '../components/groupReport/Inbox'
 import { PinSheet } from '../components/groupReport/PinSheet'
-import { kstDateTime } from '../components/groupReport/format'
 import { YearRanking } from '../components/groupReport/YearRanking'
 import { ReportSectionTabs } from '../components/AttendSectionTabs'
+import { useMyGroupId } from '../lib/myGroup'
 
-/** 목장보고서 탭: 이번 주 목장별 제출 현황 · 올리기 · 마감하고 한 PDF로 합치기 · 1년 제출 순위 */
+/**
+ * 목장보고서 탭 (받은 편지함 모양): 이번 주 받은 보고서 · 아직 안 보낸 목장 · 보내기(올리기) ·
+ * 마감하고 한 PDF로 합치기(한 통으로) · 1년 제출 순위
+ */
 export function GroupReportPage() {
   const mode = useStore((s) => s.backend.mode)
   const date = useStore((s) => s.date)
@@ -27,6 +30,8 @@ export function GroupReportPage() {
   const [askReopen, setAskReopen] = useState(false)
   /** 마감 풀기 전에 담당 비밀번호 묻기 (아직 기억하지 않았을 때) */
   const [reopenPin, setReopenPin] = useState(false)
+  /** 이 휴대폰의 '내 목장' (우표로 그리고, 아직 안 보냈으면 맨 위에 보내기 카드) */
+  const myId = useMyGroupId()
 
   // 화면이 보이는 동안: 실시간 알림 + 30초 새로고침
   useEffect(() => useGroupReports.getState().start(), [])
@@ -66,10 +71,13 @@ export function GroupReportPage() {
     // parts 는 partsKey 가 같으면 같은 내용이라 partsKey 만 봐요
   }, [closed, hasPin, date, partsKey])
 
-  const submitted = groups.filter((g) => fileMap.has(g.id)).length
   const missing = groups.filter((g) => !fileMap.has(g.id))
   const openGroup = openId ? (allGroups.find((g) => g.id === openId) ?? null) : null
   const ready = status === 'ready' && !!week
+  /** 더 보내거나 지울 수 없는 주 (마감됐거나 2주가 지남) */
+  const locked = closed || expired
+  const myGroup = myId ? (groups.find((g) => g.id === myId) ?? null) : null
+  const onReopen = expired ? undefined : () => (hasPin ? setAskReopen(true) : setReopenPin(true))
 
   return (
     <div className="anim-fade">
@@ -107,34 +115,45 @@ export function GroupReportPage() {
         status !== 'error' && <p className="py-10 text-center text-[14px] text-ink-3">보고서 목록을 불러오는 중…</p>
       ) : (
         <>
-          <section aria-labelledby="gr-summary" className="space-y-2.5">
-            <Summary
-              submitted={submitted}
-              total={groups.length}
-              closedAt={week.closedAt}
-              onReopen={expired ? undefined : () => (hasPin ? setAskReopen(true) : setReopenPin(true))}
-            />
-            <ReportTiles groups={groups} fileOf={fileOf} onOpen={setOpenId} />
-            {expired && <p className="px-1 text-[13px] leading-relaxed text-ink-3">2주가 지난 주예요. 제출 현황만 볼 수 있어요.</p>}
-          </section>
-          {closed && hasPin && !(expired && parts.length === 0) && (
-            <MergeNote merge={merge} count={parts.length} onRetry={() => void useGroupReports.getState().prepareMerge(date, parts, true)} />
+          {/* 마감 후: 맨 위에 '한 통으로' 묶은 파란 카드 (합친 PDF 받기·공유) */}
+          {closed && <ClosedLetter date={date} closedAt={week.closedAt} merge={merge} parts={parts} expired={expired} />}
+          {/* 내 목장이 아직 안 보냈으면: 보낼 편지 카드 */}
+          {myGroup && !locked && !week.storageFull && !fileMap.has(myGroup.id) && (
+            <ComposeShortcut group={myGroup} onOpen={() => setOpenId(myGroup.id)} />
           )}
-          <p className="mt-3 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
+          <InboxCard
+            className={closed ? 'mt-3' : ''}
+            date={date}
+            groups={groups}
+            files={week.files}
+            fileOf={fileOf}
+            closed={closed}
+            expired={expired}
+            myId={myId}
+            onOpen={setOpenId}
+          />
+          {missing.length > 0 && (locked ? <MissingLine missing={missing} myId={myId} /> : <PendingSenders missing={missing} myId={myId} onOpen={setOpenId} />)}
+          {closed && onReopen && (
+            <p className={`${missing.length > 0 ? 'mt-0.5' : 'mt-2'} flex flex-wrap items-center gap-x-1 px-1 text-[13px] leading-relaxed text-ink-3`}>
+              <span>마감 풀기는 보고서 담당만 할 수 있어요.</span>
+              <button
+                type="button"
+                onClick={onReopen}
+                className="relative h-8 rounded-full px-2 text-[13px] font-semibold text-ink-2 underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-ink"
+              >
+                마감 풀기
+              </button>
+            </p>
+          )}
+          {expired && <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink-3">2주가 지난 주예요. 제출 현황만 볼 수 있어요.</p>}
+          {!locked && <CloseAction date={date} groups={groups} missing={missing} submitted={parts.length} order={parts.map((p) => p.label)} />}
+          <p className="mt-4 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
             <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
             <span>
               보고서는 낸 사람(올린 휴대폰)만 열어 볼 수 있어요. 마감·합친 PDF는 보고서 담당만 할 수 있어요.
             </span>
           </p>
           <YearRanking year={Number(date.slice(0, 4))} groups={groups} refreshKey={`${date}|${partsKey}`} />
-          {expired ? (
-            // 2주가 지난 주: 마감할 일은 없고, 아직 정리 전인 파일이 있으면 합친 PDF 만 받을 수 있어요
-            closed && parts.length > 0 && <MergedBar date={date} merge={merge} parts={parts} />
-          ) : closed ? (
-            <MergedBar date={date} merge={merge} parts={parts} />
-          ) : (
-            <CloseBar date={date} groups={groups} missing={missing} submitted={parts.length} />
-          )}
         </>
       )}
 
@@ -174,61 +193,6 @@ export function GroupReportPage() {
             .then((ok) => ok && useStore.getState().toast('마감을 풀었어요', 'info'))
         }}
       />
-    </div>
-  )
-}
-
-/** '제출 7 / 9' (+ 마감됐으면 '마감됨 · 11월 22일 오후 3:10' 과 작은 '마감 풀기'. 2주 지난 주는 마감 풀기 없음) */
-function Summary({ submitted, total, closedAt, onReopen }: { submitted: number; total: number; closedAt: string | null; onReopen?: () => void }) {
-  const when = kstDateTime(closedAt)
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
-      <h2 id="gr-summary" className="text-[16px] font-bold">
-        제출 <span className="tabular text-ok">{submitted}</span> <span className="tabular font-medium text-ink-3">/ {total}</span>
-      </h2>
-      {closedAt && (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[13px] font-semibold text-ink-2">
-          <span className="inline-flex items-center gap-1">
-            <Icon name="lock" size={14} />
-            마감됨{when && ` · ${when}`}
-          </span>
-          {onReopen && (
-            <button
-              type="button"
-              onClick={onReopen}
-              className="relative h-8 rounded-full px-2 text-[13px] font-medium text-ink-3 underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-ink"
-            >
-              마감 풀기
-            </button>
-          )}
-        </span>
-      )}
-    </div>
-  )
-}
-
-/** 마감된 주: 합친 PDF 준비 상태 · 빠진 목장 */
-function MergeNote({ merge, count, onRetry }: { merge: MergeState | null; count: number; onRetry: () => void }) {
-  if (count === 0)
-    return <p className="mt-3 rounded-2xl bg-muted px-4 py-3 text-[14px] leading-relaxed text-ink-2">낸 보고서가 없어서 합칠 게 없어요.</p>
-  let text: string
-  let tone = 'text-ink-2'
-  if (!merge || merge.status === 'working') text = merge?.step === 'merge' ? '한 PDF로 합치는 중…' : `보고서 ${count}개를 받는 중…`
-  else if (merge.status === 'error') {
-    text = merge.message ?? '보고서를 합치지 못했어요.'
-    tone = 'text-danger'
-  } else text = `보고서 ${count - merge.skipped.length}개 · ${merge.pages}쪽을 목장 순서대로 한 PDF로 합쳐 두었어요.`
-  return (
-    <div className="mt-3 rounded-2xl bg-surface px-4 py-3 text-[14px] leading-relaxed shadow-[var(--shadow-card)]" role="status" aria-live="polite">
-      <p className={`font-semibold ${tone}`}>{text}</p>
-      {merge?.status === 'ready' && merge.skipped.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 font-semibold text-danger">{merge.skipped.join(', ')} 목장 보고서는 받지 못해서 빠졌어요.</p>
-          <Button variant="secondary" size="sm" icon="undo" onClick={onRetry}>
-            다시 합치기
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

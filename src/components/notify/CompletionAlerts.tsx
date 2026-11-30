@@ -4,6 +4,8 @@ import { currentSunday, labelMD } from '../../lib/dates'
 import { noticeText, parseNotice, pushConfigured, showSystemNotice, syncPush, currentPushEndpoint } from '../../lib/push'
 import { useStore } from '../../store'
 import { Icon } from '../ui'
+import { GroupAvatar } from '../mail'
+import { AIRMAIL } from './Envelope'
 import { buzz, canSound, chime, unlockAudio } from './alertFx'
 
 /** 화면 위 알림이 저절로 사라지는 시간 */
@@ -43,6 +45,7 @@ function openNotice(n: { date: string; groupId: string }) {
 export function CompletionAlerts() {
   const backend = useStore((s) => s.backend)
   const authed = useStore((s) => s.authed)
+  const groups = useStore((s) => s.groups)
   const [banners, setBanners] = useState<Banner[]>([])
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
@@ -184,41 +187,52 @@ export function CompletionAlerts() {
     >
       {banners.map((b, i) => {
         const edited = b.notice.kind === 'edited'
+        const name = groups.find((g) => g.id === b.notice.groupId)?.name ?? b.notice.group
+        // 새로 온 편지처럼: 위 가장자리에 항공우편 줄무늬, 왼쪽에 보낸 목장(내 목장은 우표) + 완료/수정 작은 딱지.
         // 휴대폰에서는 맨 위 막대(뒤로·1부/2부)를 덜 가리도록 가장 최근 알림 하나만 낮게 보여 줘요
         return (
           <div
             key={b.id}
             role="alert"
-            className={`anim-pop pointer-events-auto flex w-full max-w-md items-center gap-0.5 rounded-[20px] bg-brand-deep p-1 text-white shadow-[var(--shadow-pop)] ${
+            className={`anim-pop pointer-events-auto relative flex w-full max-w-md items-center gap-0.5 rounded-[20px] bg-surface p-1 pt-[7px] text-ink shadow-[var(--shadow-pop)] ring-1 ring-line ${
               i > 0 ? 'max-md:hidden' : ''
             }`}
           >
+            {/* 줄무늬만 둥근 모서리에 맞춰 잘라요 (카드 전체를 자르면 키보드 초점 테두리가 모서리에서 잘려요) */}
+            <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]" aria-hidden="true">
+              <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: AIRMAIL }} />
+            </span>
             <button
               type="button"
               onClick={() => {
                 openNotice(b.notice)
                 dismiss(b.id)
               }}
-              className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl py-1 pr-1 pl-1.5 text-left active:bg-white/10"
+              className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 pr-1 pl-1.5 text-left transition-colors hover:bg-hover active:bg-muted"
             >
-              <span
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${edited ? 'bg-accent text-accent-ink' : 'bg-white text-ok'}`}
-              >
-                <Icon name={edited ? 'edit' : 'check'} size={edited ? 17 : 20} strokeWidth={edited ? 2.2 : 3} />
+              <span className="relative flex w-10 shrink-0 justify-center" aria-hidden="true">
+                <GroupAvatar groupId={b.notice.groupId} name={name} size={36} />
+                <span
+                  className={`absolute -right-0.5 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-surface ${
+                    edited ? 'bg-accent text-accent-ink' : 'bg-ok-icon text-white'
+                  }`}
+                >
+                  <Icon name={edited ? 'edit' : 'check'} size={11} strokeWidth={edited ? 2.6 : 3.4} />
+                </span>
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] leading-snug font-extrabold break-keep [overflow-wrap:anywhere]">{b.text}</span>
                 {b.notice.date !== currentSunday() && (
-                  <span className="block text-[13px] font-medium text-white/85">{labelMD(b.notice.date)}</span>
+                  <span className="block text-[13px] font-medium text-ink-3">{labelMD(b.notice.date)}</span>
                 )}
               </span>
-              <Icon name="chevronRight" size={18} className="shrink-0 text-white/50" />
+              <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
             </button>
             <button
               type="button"
               aria-label="알림 닫기"
               onClick={() => dismiss(b.id)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/60 hover:bg-white/10"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
             >
               <Icon name="x" size={16} strokeWidth={2.4} />
             </button>

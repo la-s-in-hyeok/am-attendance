@@ -2,7 +2,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useStore } from '../../store'
 import { heldSundays } from '../../lib/compute'
 import { useRecordList } from '../../hooks'
-import { Card, Confirm } from '../ui'
+import { useMyGroupChoice, useMyGroupId } from '../../lib/myGroup'
+import { Card, Confirm, Icon } from '../ui'
+import { GroupAvatar } from '../mail'
+import { MyGroupSheet } from '../MyGroupSheet'
 import { HomeScreenHelpSheet } from './HomeScreenHelpSheet'
 import { PasscodeSheet } from './PasscodeSheet'
 import { ReportPinSheet } from './ReportPinSheet'
@@ -11,9 +14,9 @@ import { ListCard, MenuRow, SectionTitle } from './parts'
 import { downloadBackup, resetDemoData } from './lib'
 import { useRosterSplit } from './useManage'
 
-type Open = null | 'sync' | 'pass' | 'reportPin' | 'help' | 'logout' | 'reset'
+type Open = null | 'myGroup' | 'sync' | 'pass' | 'reportPin' | 'help' | 'logout' | 'reset'
 
-/** 설정: 비밀번호, 목장보고서 담당 비밀번호, 백업, 홈 화면 추가, 로그아웃, 앱 정보 */
+/** 설정: 내 목장, 비밀번호, 목장보고서 담당 비밀번호, 백업, 홈 화면 추가, 로그아웃, 앱 정보 */
 export function SettingsSection() {
   const mode = useStore((s) => s.backend.mode)
   const logout = useStore((s) => s.logout)
@@ -50,6 +53,7 @@ export function SettingsSection() {
       <div>
         <SectionTitle>설정</SectionTitle>
         <ListCard>
+          <MyGroupRow onClick={() => setOpen('myGroup')} />
           <MenuRow
             icon="sheet"
             title="엑셀 명단과 똑같이 맞추기"
@@ -117,6 +121,7 @@ export function SettingsSection() {
         )}
       </div>
 
+      <MyGroupSheet open={open === 'myGroup'} onClose={() => setOpen(null)} />
       {open === 'sync' && <RosterSyncSheet onClose={() => setOpen(null)} />}
       {open === 'pass' && <PasscodeSheet onClose={() => setOpen(null)} />}
       {open === 'reportPin' && <ReportPinSheet onClose={() => setOpen(null)} />}
@@ -145,6 +150,43 @@ export function SettingsSection() {
         onClose={() => setOpen(null)}
       />
     </section>
+  )
+}
+
+/**
+ * 설정 맨 위 '내 목장' 줄: 고른 목장의 우표(편지 봉투 오른쪽 위에 붙은 것처럼 살짝 기울여) + 이름.
+ * 아직 안 골랐으면 점선 빈 우표 자리. 누르면 "어느 목장을 맡고 계세요?" 창
+ */
+function MyGroupRow({ onClick }: { onClick: () => void }) {
+  const myId = useMyGroupId()
+  const choice = useMyGroupChoice()
+  const group = useStore((s) => (myId ? s.groups.find((g) => g.id === myId) : undefined))
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-[72px] w-full items-center gap-3.5 px-4 py-3 text-left transition active:bg-muted ${
+        group ? 'bg-brand-soft/40 hover:bg-brand-soft/60' : 'hover:bg-hover'
+      }`}
+    >
+      <span className="flex w-10 shrink-0 justify-center" aria-hidden="true">
+        {group ? (
+          <GroupAvatar groupId={group.id} name={group.name} size={36} mine className="rotate-3" />
+        ) : (
+          <span className="flex h-10 w-10 items-center justify-center rounded-[5px] border-[1.5px] border-dashed border-track text-[10.5px] font-semibold text-ink-3">
+            우표
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">내 목장</span>
+        <span className={`mt-0.5 block truncate text-[14px] ${group ? 'font-bold text-brand-ink' : 'font-medium text-ink-3'}`}>
+          {group ? `${group.name} 목장` : choice === 'none' ? '맡은 목장 없음' : '정하지 않음'}
+        </span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">이 휴대폰에서만 우표로 보이고, 안 낸 보고서를 맨 위에 알려 줘요</span>
+      </span>
+      <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
+    </button>
   )
 }
 

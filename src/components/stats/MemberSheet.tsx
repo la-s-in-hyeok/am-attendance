@@ -5,6 +5,8 @@ import { isOnRoster, rate, recKey, serviceOf } from '../../lib/compute'
 import { labelDot, labelMD } from '../../lib/dates'
 import { useStore } from '../../store'
 import { recordStyle, SERVICE_STYLE, Sheet, STATUS_STYLE, StatusPill } from '../ui'
+import { MineStamp } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 type Cell = { date: ISODate; status: Status | 'unchecked'; service: Service | null; reason: string }
 
@@ -31,6 +33,7 @@ export function MemberSheet({
 }) {
   const records = useStore((s) => s.records)
   const groups = useStore((s) => s.groups)
+  const myGroupId = useMyGroupId()
 
   const data = useMemo(() => {
     if (!member) return null
@@ -64,10 +67,13 @@ export function MemberSheet({
     <Sheet open={!!member} onClose={onClose} title={member?.name}>
       {member && data && (
         <div>
-          <p className="-mt-1 text-sm text-ink-3">
-            {group?.name ?? '목장 없음'}
-            {member.role && ` · ${ROLE_LABEL[member.role]}`}
-            {member.removedOn && ` · ${labelMD(member.removedOn)}부터 명단에서 빠짐`}
+          <p className="-mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-ink-3">
+            <span>
+              {group?.name ?? '목장 없음'}
+              {member.role && ` · ${ROLE_LABEL[member.role]}`}
+              {member.removedOn && ` · ${labelMD(member.removedOn)}부터 명단에서 빠짐`}
+            </span>
+            {group && group.id === myGroupId && <MineStamp />}
           </p>
 
           {data.cells.length === 0 ? (

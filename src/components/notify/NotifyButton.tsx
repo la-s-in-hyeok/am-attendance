@@ -66,7 +66,7 @@ export function NotifyButton() {
           onClick={() => void tap()}
           aria-label="알림 켜짐"
           title="알림 켜짐"
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-brand shadow-[0_2px_6px_rgb(4_40_66/0.18)] transition before:absolute before:-inset-1 before:content-[''] active:scale-95"
+          className="relative inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface text-brand-ink shadow-[0_1px_4px_rgb(31_95_140/0.16)] transition before:absolute before:-inset-1 before:content-[''] active:scale-95"
         >
           <Bell size={17} filled />
         </button>
@@ -75,7 +75,7 @@ export function NotifyButton() {
           type="button"
           onClick={() => void tap()}
           disabled={busy}
-          className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-bold whitespace-nowrap text-brand shadow-[0_2px_6px_rgb(4_40_66/0.18)] transition before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] active:scale-95 disabled:opacity-60"
+          className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-[13px] font-bold whitespace-nowrap text-brand-ink shadow-[0_1px_4px_rgb(31_95_140/0.16)] transition before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] active:scale-95 disabled:opacity-60"
         >
           <Bell size={16} />
           알림 켜기

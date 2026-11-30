@@ -157,7 +157,7 @@ function EventForm({ target, onClose, onDeleted }: { target: SheetTarget; onClos
                     className={`flex h-[28px] w-[28px] items-center justify-center rounded-full transition-[box-shadow,scale] duration-200 ${on ? 'scale-100' : 'scale-[0.92]'}`}
                     style={{
                       background: p.bg,
-                      boxShadow: on ? `inset 0 0 0 2px ${p.dot}, 0 0 0 2px #fff, 0 0 0 4px ${p.ink}` : `inset 0 0 0 2px ${p.dot}`,
+                      boxShadow: on ? `inset 0 0 0 2px ${p.dot}, 0 0 0 2px var(--color-surface), 0 0 0 4px ${p.ink}` : `inset 0 0 0 2px ${p.dot}`,
                     }}
                   >
                     {on && <Icon name="check" size={15} strokeWidth={2.8} className="text-ink" />}

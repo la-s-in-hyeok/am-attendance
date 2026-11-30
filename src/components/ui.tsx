@@ -51,6 +51,12 @@ const ICONS = {
   archive: 'M3 3h18v5H3zM5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4',
   /** 목장보고서: 폴더에 올리기 화살표 */
   folder: 'M3 7a2 2 0 012-2h4l2 2.5h8a2 2 0 012 2V18a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM12 17v-5M9.5 14l2.5-2.5 2.5 2.5',
+  /* 메일함 디자인 (보고서 = 편지) */
+  mail: 'M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zM2.5 7.5l9.5 6.5 9.5-6.5',
+  inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z',
+  send: 'M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z',
+  paperclip: 'M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48',
+  reply: 'M9 17l-5-5 5-5M4 12h11a5 5 0 015 5v2',
 } as const
 
 export type IconName = keyof typeof ICONS
@@ -79,12 +85,12 @@ export function Icon({ name, size = 20, className = '', strokeWidth = 1.9 }: { n
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'yellow'
 
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-brand text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] hover:bg-brand-deep active:bg-brand-deep disabled:bg-ink-3 disabled:shadow-none',
+  primary: 'bg-brand text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] hover:bg-brand-deep active:bg-brand-deep disabled:bg-ink-3 disabled:shadow-none',
   secondary: 'bg-surface text-ink border border-line hover:bg-hover active:bg-muted',
   ghost: 'bg-transparent text-ink-2 hover:bg-black/5 active:bg-black/10',
   danger: 'bg-danger text-white hover:brightness-95 active:brightness-90',
   // 예전 이름 그대로 두고 대표 버튼(파랑)으로 그린다. 출석 표시(1부 노랑)는 버튼이 아니라 이름 칸에서 쓴다
-  yellow: 'bg-brand text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] hover:bg-brand-deep active:bg-brand-deep disabled:shadow-none',
+  yellow: 'bg-brand text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] hover:bg-brand-deep active:bg-brand-deep disabled:shadow-none',
 }
 
 export function Button({
@@ -888,7 +894,7 @@ export function Ring({ value, size = 44, stroke = 5, children }: { value: number
 
 /**
  * ‹ 2026년 11월 15일 (주일) › — 지난 주일/다음 주일로 이동.
- * 파란 띠(PageHeader) 안에 두면 띠에 맞는 모양(진한 파랑 알약)으로 그린다.
+ * 띠(PageHeader) 안에 두면 띠에 맞는 모양(흰 종이 막대 + 베이지 네모 화살표)으로 그린다.
  * noun: '지난 ○○ / 다음 주 ○○ / 이번 주 ○○' 의 낱말 (기본 '출석부', 목장보고서 탭은 '보고서')
  */
 export function WeekSwitcher({ className = '', noun = '출석부' }: { className?: string; noun?: string }) {
@@ -901,13 +907,17 @@ export function WeekSwitcher({ className = '', noun = '출석부' }: { className
   const canNext = date < addDays(thisSunday, 7)
   const full = labelFull(date)
   const state = isThisWeek ? `이번 주 ${noun}` : date < thisSunday ? `지난 ${noun}` : `다음 주 ${noun}`
-  const arrow = onBand ? 'text-white hover:bg-white/10 active:bg-white/15 disabled:opacity-40' : 'disabled:opacity-30'
+  // 띠 안: 흰 종이 막대에 베이지 네모 화살표 (메일함 머리의 날짜 막대)
+  // (IconButton 기본 h-10 w-10 rounded-full 을 이기도록 ! 로 덮어써요)
+  const arrow = onBand ? 'size-11! rounded-[14px]! bg-muted text-ink-2 hover:bg-track active:bg-track disabled:opacity-40' : 'disabled:opacity-30'
   return (
-    <div className={`flex items-center gap-1 ${onBand ? 'min-h-12 rounded-full bg-brand-deep p-0.5 text-white' : ''} ${className}`}>
+    <div
+      className={`flex items-center gap-1 ${onBand ? 'min-h-14 rounded-[20px] bg-surface p-1.5 text-ink shadow-[0_1px_4px_rgb(31_95_140/0.1)]' : ''} ${className}`}
+    >
       <IconButton icon="chevronLeft" label="지난 주일" className={onBand ? arrow : ''} onClick={() => setDate(addDays(date, -7))} />
       <label
         className={`relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-xl has-[input:focus-visible]:ring-2 ${
-          onBand ? 'flex-row flex-wrap gap-x-2 has-[input:focus-visible]:ring-white' : 'flex-col has-[input:focus-visible]:ring-ink'
+          onBand ? 'flex-row flex-wrap gap-x-2 has-[input:focus-visible]:ring-brand' : 'flex-col has-[input:focus-visible]:ring-ink'
         }`}
       >
         <span className={`tabular max-w-full truncate font-bold ${onBand ? 'text-[16px]' : 'text-[15px]'}`}>
@@ -926,9 +936,9 @@ export function WeekSwitcher({ className = '', noun = '출석부' }: { className
         </span>
         {onBand ? (
           isThisWeek ? (
-            <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-accent px-2 text-[12px] font-bold text-accent-ink">이번 주</span>
+            <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-accent-soft px-2 text-[12px] font-bold text-accent-soft-ink">이번 주</span>
           ) : (
-            <span className="shrink-0 text-[12px] font-semibold text-white/85">{state}</span>
+            <span className="shrink-0 text-[12px] font-semibold text-ink-3">{state}</span>
           )
         ) : (
           <span className={`text-[13px] leading-snug font-medium ${isThisWeek ? 'text-brand-ink' : 'text-ink-3'}`}>
@@ -959,7 +969,7 @@ export function WeekSwitcher({ className = '', noun = '출석부' }: { className
           type="button"
           onClick={() => setDate(thisSunday)}
           className={`relative ml-1 h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap after:absolute after:inset-x-0 after:-inset-y-1 ${
-            onBand ? 'mr-1 bg-white text-brand' : 'bg-brand text-white'
+            onBand ? 'mr-0.5 bg-brand text-white' : 'bg-brand text-white'
           }`}
         >
           이번 주
@@ -981,11 +991,11 @@ export function SyncBadge() {
   const sync = useStore((s) => s.sync)
   const mode = useStore((s) => s.backend.mode)
   const onBand = useOnBand()
-  const quiet = onBand ? 'text-white' : 'text-ink-3'
+  const quiet = onBand ? 'text-brand-ink' : 'text-ink-3'
   if (sync === 'saving')
     return (
       <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${quiet}`}>
-        <span className={`h-1.5 w-1.5 animate-pulse rounded-full ${onBand ? 'bg-white' : 'bg-ink-3'}`} />
+        <span className={`h-1.5 w-1.5 animate-pulse rounded-full ${onBand ? 'bg-brand-ink' : 'bg-ink-3'}`} />
         {/* 아주 좁은 휴대폰(320px)의 띠 안에서는 점만 (출석부 안쪽 탭 제목과 겹치지 않게) */}
         <span className={onBand ? 'max-[359px]:sr-only' : ''}>저장 중</span>
       </span>
@@ -993,7 +1003,7 @@ export function SyncBadge() {
   if (sync === 'error')
     return (
       <span
-        className={`inline-flex items-center gap-1.5 text-[13px] font-semibold whitespace-nowrap text-danger ${onBand ? 'h-7 rounded-full bg-white px-2.5' : ''}`}
+        className={`inline-flex items-center gap-1.5 text-[13px] font-semibold whitespace-nowrap text-danger ${onBand ? 'h-7 rounded-full bg-surface px-2.5' : ''}`}
       >
         <Icon name="cloudOff" size={14} /> 저장 실패
       </span>
@@ -1068,7 +1078,7 @@ export function Toasts() {
     <div
       data-toasts
       className={`no-print pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4 ${
-        overSheet ? 'top-[calc(0.75rem+env(safe-area-inset-top))]' : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-8 md:left-52 lg:left-60'
+        overSheet ? 'top-[calc(0.75rem+env(safe-area-inset-top))]' : 'bottom-[calc(var(--nav-space)+1rem)] md:bottom-8 md:left-52 lg:left-60'
       }`}
       style={docked && !overSheet ? { bottom: docked + 12 } : undefined}
     >
@@ -1118,14 +1128,14 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   )
 }
 
-/** 파란 띠 안에 있는지 (띠 안의 글씨·버튼은 흰색 계열로 그린다) */
+/** 머리띠 안에 있는지 (띠 안의 글씨는 brand-ink, 막대·버튼은 흰 종이로 그린다) */
 const OnBandContext = createContext(false)
 export function useOnBand(): boolean {
   return useContext(OnBandContext)
 }
 
 /**
- * 페이지 위쪽 파란 띠: 로고 · 제목 · 오른쪽 버튼, 그 아래에 주일 고르기·작은 탭 같은 것(children).
+ * 페이지 위쪽 연한 파랑 띠(메일함 머리): 로고 · 제목 · 오른쪽 버튼, 그 아래에 주일 고르기·작은 탭 같은 것(children).
  * 휴대폰에서는 화면 양옆과 맨 위까지 꽉 채우고, PC 에서는 둥근 카드로 보인다.
  * nav 를 주면(예: 출석부의 출석·출석보고·통계) 로고와 제목 대신 그것을 그린다. 제목은 화면 읽기 프로그램용으로만 남긴다
  */
@@ -1144,7 +1154,7 @@ export function PageHeader({
 }) {
   return (
     <OnBandContext.Provider value={true}>
-      <header className="no-print -mt-3 mr-[calc(-1*max(1rem,env(safe-area-inset-right)))] mb-3 ml-[calc(-1*max(1rem,env(safe-area-inset-left)))] rounded-b-3xl bg-brand pt-[max(env(safe-area-inset-top),0.75rem)] pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))] text-white md:mx-0 md:mt-0 md:mb-5 md:rounded-3xl md:px-5 md:pt-4">
+      <header className="no-print -mt-3 mr-[calc(-1*max(1rem,env(safe-area-inset-right)))] mb-4 ml-[calc(-1*max(1rem,env(safe-area-inset-left)))] rounded-b-[28px] bg-band pt-[max(env(safe-area-inset-top),0.75rem)] pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))] text-brand-ink md:mx-0 md:mt-0 md:mb-5 md:rounded-[28px] md:px-5 md:pt-4">
         <div className="flex min-h-11 items-center justify-between gap-3">
           {nav ? (
             <div className="flex min-w-0 flex-1 items-center">
@@ -1153,13 +1163,13 @@ export function PageHeader({
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-2.5">
-              {/* 휴대폰: 로고 (PC 는 왼쪽 메뉴에 있음). 로고 글씨가 어두워서 흰 칩 위에 */}
-              <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] bg-white px-2 max-[359px]:hidden md:hidden">
+              {/* 휴대폰: 로고 (PC 는 왼쪽 메뉴에 있음). 띠 위에 흰 종이 칩 */}
+              <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] bg-surface px-2 shadow-[0_1px_3px_rgb(31_95_140/0.1)] max-[359px]:hidden md:hidden">
                 <img src="./logo-full.png" alt="AM청년회" width={73} height={26} className="h-[26px] w-auto" />
               </span>
               <div className="min-w-0">
                 <h1 className="line-clamp-2 text-[22px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] md:text-[26px]">{title}</h1>
-                {sub && <div className="mt-0.5 text-[13px] text-white">{sub}</div>}
+                {sub && <div className="mt-0.5 text-[13px] text-ink-2">{sub}</div>}
               </div>
             </div>
           )}
@@ -1171,7 +1181,7 @@ export function PageHeader({
   )
 }
 
-/** 세그먼트 버튼 (탭 안의 작은 전환). 파란 띠 안에서는 흰 알약 모양으로 그린다 */
+/** 세그먼트 버튼 (탭 안의 작은 전환). 연한 파랑 띠 안에서는 흰 종이 알약 모양으로 그린다 */
 export function Segmented<T extends string>({
   value,
   onChange,
@@ -1190,10 +1200,10 @@ export function Segmented<T extends string>({
         const on = value === o.value
         const look = onBand
           ? on
-            ? 'rounded-full border-[1.5px] border-white bg-white font-bold text-brand'
-            : 'rounded-full border-[1.5px] border-white/55 font-medium text-white hover:bg-white/10'
+            ? 'rounded-full border-[1.5px] border-surface bg-surface font-bold text-brand-ink shadow-[0_1px_4px_rgb(31_95_140/0.14)]'
+            : 'rounded-full border-[1.5px] border-brand-ink/25 font-medium text-brand-ink hover:bg-surface/50'
           : on
-            ? 'rounded-xl bg-brand font-bold text-white shadow-[0_2px_6px_rgb(10_114_180/0.28)]'
+            ? 'rounded-xl bg-brand font-bold text-white shadow-[0_2px_6px_rgb(42_118_173/0.28)]'
             : 'rounded-xl font-semibold text-ink-2 hover:text-ink'
         return (
           <button

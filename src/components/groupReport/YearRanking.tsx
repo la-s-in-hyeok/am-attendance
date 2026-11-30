@@ -3,12 +3,16 @@ import type { Group, ReportYear } from '../../lib/types'
 import { currentSunday } from '../../lib/dates'
 import { useStore } from '../../store'
 import { Button, Card, Icon } from '../ui'
+import { MineStamp } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 import { handleReportAuthError, koreanMessage } from './useGroupReports'
 import { rankGroups, type RankRow } from './yearRank'
 
 /*
  * 목장보고서 1년 제출 현황 · 순위 (그 해 1월~12월).
  * 보는 주일의 해를 보여 줘요. 낸 보고서가 바뀌면(refreshKey) 다시 받아요.
+ * 목장마다 '받은 주' 줄: 보고서를 받은 주마다 한 칸, 그 목장이 낸 주는 채운 칸 (빠진 주가 한눈에 보여요).
+ * 내 목장 줄은 살짝 파란 바탕 + '내 목장' 우표
  */
 
 /** 해마다 마지막으로 받은 것 (탭을 오가도 바로 보이게. 로그아웃하면 비워요) */
@@ -72,10 +76,26 @@ function useReportYear(year: number, refreshKey: string) {
 
 export function YearRanking({ year, groups, refreshKey }: { year: number; groups: Group[]; refreshKey: string }) {
   const { status, data, message, retry } = useReportYear(year, refreshKey)
+  const myId = useMyGroupId()
   const rank = useMemo(() => (data ? rankGroups(data, groups, currentSunday()) : null), [data, groups])
+  /** 받은 주들(오래된 주부터)과 목장마다 낸 주 (순위와 같이 이번 주일까지만 세요) */
+  const weekly = useMemo(() => {
+    if (!data) return null
+    const upTo = currentSunday()
+    const counted = data.rows.filter((r) => r.date <= upTo)
+    const weeks = [...new Set(counted.map((r) => r.date))].sort()
+    const sent = new Map<string, Set<string>>()
+    for (const r of counted) {
+      const key = r.groupId.toLowerCase()
+      let set = sent.get(key)
+      if (!set) sent.set(key, (set = new Set()))
+      set.add(r.date)
+    }
+    return { weeks, sent }
+  }, [data])
 
   return (
-    <section aria-labelledby="gr-year" className="mt-6">
+    <section aria-labelledby="gr-year" className="mt-7">
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-0.5">
         <h2 id="gr-year" className="inline-flex items-center gap-1.5 text-[16px] font-bold">
           <Icon name="trophy" size={18} className="text-accent" />
@@ -97,16 +117,22 @@ export function YearRanking({ year, groups, refreshKey }: { year: number; groups
       ) : (
         <>
           <Card className="overflow-hidden p-0">
-            <ol className="divide-y divide-line">
-              {rank.rows.map((r) => (
-                <li key={r.groupId}>
-                  <Row row={r} weeks={rank.weeks} />
+            <ol>
+              {rank.rows.map((r, i) => (
+                <li key={r.groupId} className={i > 0 ? 'border-t border-line' : ''}>
+                  <Row
+                    row={r}
+                    weeks={rank.weeks}
+                    mine={r.groupId === myId}
+                    weekList={weekly?.weeks ?? []}
+                    sent={weekly?.sent.get(r.groupId.toLowerCase())}
+                  />
                 </li>
               ))}
             </ol>
           </Card>
           <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-            한 목장이라도 보고서를 낸 주를 세요. 낸 주가 같으면 같은 순위예요.
+            한 목장이라도 보고서를 낸 주를 세요. 낸 주가 같으면 같은 순위예요. 줄의 한 칸이 보고서를 받은 한 주예요.
           </p>
         </>
       )}
@@ -121,11 +147,24 @@ const MEDAL: Record<number, string> = {
   3: 'bg-accent-soft text-accent-soft-ink',
 }
 
-function Row({ row, weeks }: { row: RankRow; weeks: number }) {
+function Row({
+  row,
+  weeks,
+  mine,
+  weekList,
+  sent,
+}: {
+  row: RankRow
+  weeks: number
+  mine: boolean
+  weekList: string[]
+  sent: Set<string> | undefined
+}) {
   const medal = row.count > 0 ? MEDAL[row.rank] : undefined
+  const full = row.percent >= 100
   return (
-    <div className="flex items-center gap-3 px-3.5 py-2.5">
-      <span className="sr-only">{`${row.rank}위 ${row.name} 목장, ${weeks}주 중 ${row.count}주 냄, ${row.percent}%`}</span>
+    <div className={`flex items-center gap-3 px-3.5 py-3 ${mine ? 'bg-brand-soft/40' : ''}`}>
+      <span className="sr-only">{`${row.rank}위 ${row.name} 목장${mine ? '(내 목장)' : ''}, ${weeks}주 중 ${row.count}주 냄, ${row.percent}%`}</span>
       <span
         className={`tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${medal ?? 'text-ink-3'}`}
         aria-hidden="true"
@@ -133,14 +172,26 @@ function Row({ row, weeks }: { row: RankRow; weeks: number }) {
         {row.rank}
       </span>
       <div className="min-w-0 flex-1" aria-hidden="true">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="min-w-0 text-[15px] leading-snug font-bold break-keep [overflow-wrap:anywhere]">{row.name}</span>
-          <span className="tabular shrink-0 text-[13px] text-ink-2">
-            <b className="text-[15px] font-bold text-ink">{row.percent}%</b> · {row.count}/{weeks}주
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 text-[15px] leading-snug font-bold break-keep [overflow-wrap:anywhere]">{row.name}</span>
+            {mine && <MineStamp />}
           </span>
+          <b className="tabular shrink-0 text-[15px] font-bold">{row.percent}%</b>
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
-          <div className={`h-full rounded-full ${row.percent >= 100 ? 'bg-ok-icon' : 'bg-brand'}`} style={{ width: `${row.percent}%` }} />
+        <div className="mt-1.5 flex items-center gap-2">
+          {/* 받은 주마다 한 칸 (낸 주 = 채운 칸) */}
+          <span className="flex h-2 min-w-0 flex-1 gap-px">
+            {weekList.map((d) => (
+              <span
+                key={d}
+                className={`min-w-0 flex-1 rounded-[1.5px] ${sent?.has(d) ? (full ? 'bg-ok-icon' : 'bg-brand') : 'bg-track'}`}
+              />
+            ))}
+          </span>
+          <span className="tabular shrink-0 text-[12.5px] text-ink-3">
+            {row.count}/{weeks}주
+          </span>
         </div>
       </div>
     </div>

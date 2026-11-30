@@ -6,6 +6,8 @@ import { ServiceCounts } from './ServiceBits'
 import { canShare } from './share'
 import { dayStateLabel, StateIcon } from './StatusGrid'
 import { useCopyShare } from './useCopyShare'
+import { GroupAvatar, MineStamp } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 /**
  * 한 목장의 목장심방 현황 (바텀시트)
@@ -29,12 +31,24 @@ export function GroupReportSheet({
   onCheck: (groupId: string) => void
 }) {
   const { copied, copy, share } = useCopyShare(text)
+  const mine = useMyGroupId() === g?.group.id
 
   return (
     <Sheet
       open={g !== null}
       onClose={onClose}
-      title={g ? `${g.group.name} 목장` : undefined}
+      title={
+        g ? (
+          // 보낸 목장 머리: 목장 동그라미(내 목장이면 우표) + 이름
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span aria-hidden="true" className="flex shrink-0">
+              <GroupAvatar groupId={g.group.id} name={g.group.name} size={32} />
+            </span>
+            <span className="min-w-0">{g.group.name} 목장</span>
+            {mine && <MineStamp />}
+          </span>
+        ) : undefined
+      }
       footer={
         g && (
           <div className="flex flex-col gap-2">

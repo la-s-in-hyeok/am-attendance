@@ -4,7 +4,10 @@ import type { GroupWeek, WeekTotals } from '../../lib/compute'
 import type { GroupDayState, ISODate, WeekNote } from '../../lib/types'
 import { allReportText, groupReportText, type AbsenceReport } from '../../lib/report'
 import { groupDayKey, useStore } from '../../store'
-import { Card, Empty } from '../ui'
+import { Card, Empty, Icon } from '../ui'
+import { Postmark } from '../mail'
+import { labelDot } from '../../lib/dates'
+import { AirmailEdge, LetterField } from './letter'
 import { ActionTile } from './ActionTile'
 import { CopyButton, ShareButton } from './CopyShareButtons'
 import { GroupReportSheet } from './GroupReportSheet'
@@ -131,12 +134,35 @@ export function AbsencePanel({
 
   return (
     <div>
-      {/* 받기·인쇄 (전체 목장) */}
-      <div className="mb-4 grid grid-cols-3 gap-2">
-        <ActionTile icon="sheet" label="엑셀" title="엑셀로 받기" loading={busy === 'xlsx'} disabled={!!busy} onClick={() => download('xlsx')} />
-        <ActionTile icon="word" label="Word" title="Word로 받기" loading={busy === 'docx'} disabled={!!busy} onClick={() => download('docx')} />
-        <ActionTile icon="print" label="인쇄·PDF" title="인쇄 또는 PDF로 저장" onClick={() => onPrint({ kind: 'absence' })} />
-      </div>
+      {/* 보낼 편지 머리: 받는 곳 · 제목 · 소인 + 첨부(받기·인쇄, 늘 전체 목장) */}
+      <Card className="mb-4 overflow-hidden">
+        <AirmailEdge />
+        <div className="relative px-4 pt-1.5 pb-4 sm:px-5">
+          <Postmark top={date.slice(0, 4)} bottom={labelDot(date)} size={54} className="absolute top-3 right-4 sm:right-5" />
+          <div className="pr-[64px]">
+            <LetterField label="받는 곳">
+              <p className="text-[14px] font-medium text-ink-2">
+                단톡방 <span className="text-[13px] whitespace-nowrap text-ink-3">· 아래 ‘글 복사하기’</span>
+              </p>
+            </LetterField>
+            <LetterField label="제목">
+              <h2 className="text-[16px] leading-snug font-extrabold tracking-tight">{report.title}</h2>
+            </LetterField>
+          </div>
+          <div className="mt-3">
+            <p className="mb-2 flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink-3">
+              <Icon name="paperclip" size={15} strokeWidth={2} className="shrink-0" />
+              <span className="shrink-0">첨부</span>
+              <span className="min-w-0 truncate font-medium">· 전체 목장</span>
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <ActionTile icon="download" ext="XLSX" label="엑셀" title="엑셀로 받기" loading={busy === 'xlsx'} disabled={!!busy} onClick={() => download('xlsx')} />
+              <ActionTile icon="download" ext="DOCX" label="Word" title="Word로 받기" loading={busy === 'docx'} disabled={!!busy} onClick={() => download('docx')} />
+              <ActionTile icon="print" ext="PDF" label="인쇄·PDF" title="인쇄 또는 PDF로 저장" onClick={() => onPrint({ kind: 'absence' })} />
+            </div>
+          </div>
+        </div>
+      </Card>
 
       {/* 목장별 완료 현황 + 결석 합계 */}
       <StatusGrid report={report} stateOf={stateOf} onOpen={setOpenId} />
@@ -154,7 +180,7 @@ export function AbsencePanel({
         - 휴대폰: 아래 탭 바로 위에 화면 폭 가득한 띠 (양옆 여백은 본문 여백만큼 밖으로)
         - PC: 띠 없이 오른쪽 아래에 알맞은 크기로
       */}
-      <div className="kb-hide sticky bottom-[calc(65px+env(safe-area-inset-bottom))] z-10 mt-4 mr-[calc(-1*max(1rem,env(safe-area-inset-right)))] ml-[calc(-1*max(1rem,env(safe-area-inset-left)))] flex gap-2.5 border-t border-line bg-bg/95 py-3 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl md:pointer-events-none md:bottom-6 md:mx-0 md:justify-end md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      <div className="kb-hide sticky bottom-[var(--nav-space)] z-10 mt-4 mr-[calc(-1*max(1rem,env(safe-area-inset-right)))] ml-[calc(-1*max(1rem,env(safe-area-inset-left)))] flex gap-2.5 border-t border-line bg-bg/95 py-3 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl md:pointer-events-none md:bottom-6 md:mx-0 md:justify-end md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <CopyButton
           copied={copied}
           className="pointer-events-auto flex-1 md:min-w-64 md:flex-none"

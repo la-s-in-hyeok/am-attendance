@@ -3,6 +3,8 @@ import type { Group } from '../../lib/types'
 import { rate, sortGroups, type MonthStat } from '../../lib/compute'
 import { Card } from '../ui'
 import { heat } from './parts'
+import { GroupAvatar } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 interface Row {
   id: string
@@ -11,9 +13,9 @@ interface Row {
   year: number | null
 }
 
-function Cell({ value, strong }: { value: number | null; strong?: boolean }) {
+function Cell({ value, strong, mine }: { value: number | null; strong?: boolean; mine?: boolean }) {
   return (
-    <td className="p-0.5">
+    <td className={`p-0.5 ${mine ? 'bg-brand-soft' : ''}`}>
       <div
         className={`tabular flex h-10 min-w-[44px] items-center justify-center rounded-lg text-[13px] lg:min-w-[38px] ${
           value === null ? 'text-ink-3/60' : strong ? 'font-extrabold text-ink' : value >= 0.7 ? 'font-bold text-ink' : 'font-semibold text-ink-2'
@@ -27,8 +29,9 @@ function Cell({ value, strong }: { value: number | null; strong?: boolean }) {
   )
 }
 
-/** 목장별 월 출석률 (진할수록 출석률이 높아요) */
+/** 목장별 월 출석률 (진할수록 출석률이 높아요). 내 목장 줄은 우표 + 굵은 이름 + 연한 파랑 줄로 */
 export function GroupHeatmap({ groups, stats }: { groups: Group[]; stats: MonthStat[] }) {
+  const myGroupId = useMyGroupId()
   const months = useMemo(() => stats.filter((s) => s.sundays.length > 0), [stats])
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = []
@@ -81,24 +84,34 @@ export function GroupHeatmap({ groups, stats }: { groups: Group[]; stats: MonthS
                   {Number(m.month.slice(5, 7))}월
                 </th>
               ))}
-              <th className={`${YEAR_COL} py-3 text-center text-[13px] font-bold text-ink`}>연간</th>
+              <th className={`${YEAR_COL} bg-surface py-3 text-center text-[13px] font-bold text-ink`}>연간</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <th scope="row" className="sticky left-0 z-10 bg-surface py-0 pr-2 pl-4 text-[14px] leading-tight font-semibold">
-                  {/* 'Living hope'처럼 긴 이름은 휴대폰에서 두 줄로 */}
-                  <span className="block max-w-[88px] lg:max-w-none lg:whitespace-nowrap">{r.name}</span>
-                </th>
-                {r.cells.map((v, i) => (
-                  <Cell key={months[i].month} value={v} />
-                ))}
-                <td className={`${YEAR_COL} py-0.5`}>
-                  <YearCell value={r.year} />
-                </td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const mine = r.id === myGroupId
+              return (
+                <tr key={r.id}>
+                  {/* 고정 칸은 뒤 칸이 비치지 않게 꽉 찬 색 (내 목장 = 연한 파랑) */}
+                  <th
+                    scope="row"
+                    className={`sticky left-0 z-10 py-0 pr-2 pl-4 text-[14px] leading-tight ${mine ? 'bg-brand-soft font-extrabold text-brand-ink' : 'bg-surface font-semibold'}`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {mine && <GroupAvatar groupId={r.id} name={r.name} size={20} className="-rotate-3" />}
+                      {/* 'Living hope'처럼 긴 이름은 휴대폰에서 두 줄로 */}
+                      <span className="block max-w-[88px] lg:max-w-none lg:whitespace-nowrap">{r.name}</span>
+                    </span>
+                  </th>
+                  {r.cells.map((v, i) => (
+                    <Cell key={months[i].month} value={v} mine={mine} />
+                  ))}
+                  <td className={`${YEAR_COL} py-0.5 ${mine ? 'bg-brand-soft' : 'bg-surface'}`}>
+                    <YearCell value={r.year} mine={mine} />
+                  </td>
+                </tr>
+              )
+            })}
             <tr>
               <th scope="row" className="sticky left-0 z-10 border-t border-line bg-surface pt-1.5 pr-2 pb-3 pl-4 text-[14px] font-extrabold">
                 전체
@@ -110,7 +123,7 @@ export function GroupHeatmap({ groups, stats }: { groups: Group[]; stats: MonthS
                   </div>
                 </td>
               ))}
-              <td className={`${YEAR_COL} border-t border-line pt-1.5 pb-3`}>
+              <td className={`${YEAR_COL} border-t border-line bg-surface pt-1.5 pb-3`}>
                 <YearCell value={total.year} strong />
               </td>
             </tr>
@@ -131,13 +144,19 @@ export function GroupHeatmap({ groups, stats }: { groups: Group[]; stats: MonthS
 }
 
 /** 연간 칸: 표를 옆으로 밀어도 오른쪽에 붙어 있다 */
-const YEAR_COL = 'sticky right-0 z-10 bg-surface pr-4 pl-1.5'
+const YEAR_COL = 'sticky right-0 z-10 pr-4 pl-1.5'
 
-function YearCell({ value, strong }: { value: number | null; strong?: boolean }) {
+function YearCell({ value, strong, mine }: { value: number | null; strong?: boolean; mine?: boolean }) {
   return (
     <div
       className={`tabular flex h-10 min-w-[56px] items-center justify-center rounded-lg text-[14px] ${
-        value === null ? 'bg-muted text-ink-3' : strong ? 'bg-brand font-bold text-white' : 'bg-brand-soft font-bold text-brand-ink'
+        value === null
+          ? 'bg-muted text-ink-3'
+          : strong
+            ? 'bg-brand font-bold text-white'
+            : mine
+              ? 'bg-surface font-extrabold text-brand-ink ring-1 ring-band-line'
+              : 'bg-brand-soft font-bold text-brand-ink'
       }`}
     >
       {value === null ? '–' : `${Math.round(value * 100)}%`}

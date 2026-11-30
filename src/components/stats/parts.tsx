@@ -53,14 +53,14 @@ export function YearSwitcher({
   const max = years[0] ?? year
   // 휴대폰은 누르기 쉽게 44px
   const arrow = onBand
-    ? 'max-md:size-11 text-white hover:bg-white/10 active:bg-white/15 disabled:opacity-40 disabled:hover:bg-transparent'
+    ? 'max-md:size-11 text-ink-2 hover:bg-muted active:bg-track disabled:opacity-40 disabled:hover:bg-transparent'
     : 'max-md:size-11 disabled:opacity-25 disabled:hover:bg-transparent'
   return (
-    <div className={`flex items-center rounded-full ${onBand ? 'bg-brand-deep text-white md:p-0.5' : 'bg-surface p-0.5 shadow-[var(--shadow-card)]'}`}>
+    <div className={`flex items-center rounded-full ${onBand ? 'bg-surface p-0.5 text-ink shadow-[0_1px_4px_rgb(31_95_140/0.1)]' : 'bg-surface p-0.5 shadow-[var(--shadow-card)]'}`}>
       <IconButton icon="chevronLeft" label="지난해" size={18} disabled={year <= min || loading} className={arrow} onClick={() => onChange(year - 1)} />
       <span className={`tabular flex items-center justify-center gap-1.5 font-bold ${onBand ? 'min-w-[60px] text-[16px]' : 'min-w-[68px] text-[15px]'}`}>
         {loading && (
-          <span className={`h-3 w-3 animate-spin rounded-full border-2 ${onBand ? 'border-white/40 border-t-white' : 'border-line border-t-ink'}`} />
+          <span className={`h-3 w-3 animate-spin rounded-full border-2 ${onBand ? 'border-line border-t-brand-ink' : 'border-line border-t-ink'}`} />
         )}
         {year}년
       </span>

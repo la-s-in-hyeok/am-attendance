@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { compareMembers } from '../../lib/compute'
+import { useMyGroupId } from '../../lib/myGroup'
 import { Card, Empty, Icon, PageHeader } from '../ui'
+import { GroupAvatar, MineStamp } from '../mail'
 import { AddMembers } from './AddMembers'
 import { GroupDeleteSheet } from './GroupDeleteSheet'
 import { GroupNameSheet } from './GroupNameSheet'
@@ -17,6 +19,7 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
   const [memberId, setMemberId] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const myId = useMyGroupId()
 
   const current = useMemo(
     () => members.filter((m) => m.groupId === groupId && m.removedOn === null).sort(compareMembers),
@@ -32,16 +35,25 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
 
   const leader = current.find((m) => m.role === 'leader')
   const manager = current.find((m) => m.role === 'manager')
+  const mine = group.id === myId
 
   return (
     <div className="anim-fade contain-inline-size">
-      {/* 파란 띠: 위에는 목장 이름, 아래 줄에 '‹ 관리'(돌아가기)와 '이름 바꾸기' */}
+      {/* 연한 파랑 띠(편지 봉투 머리): 위에는 목장 이름과 목장 동그라미(내 목장이면 우표), 아래 줄에 '‹ 관리'(돌아가기)와 '이름 바꾸기' */}
       <PageHeader
         title={`${group.name} 목장`}
         sub={
-          <>
-            {leader ? `목자 ${leader.name}` : '목자 미정'} · {manager ? `총무 ${manager.name}` : '총무 미정'} · {current.length}명
-          </>
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span>
+              {leader ? `목자 ${leader.name}` : '목자 미정'} · {manager ? `총무 ${manager.name}` : '총무 미정'} · {current.length}명
+            </span>
+            {mine && <MineStamp />}
+          </span>
+        }
+        right={
+          <span className="flex" aria-hidden="true">
+            <GroupAvatar groupId={group.id} name={group.name} size={44} className={mine ? 'rotate-3' : ''} />
+          </span>
         }
       >
         <div className="flex items-center justify-between gap-2">
@@ -49,7 +61,7 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
             type="button"
             onClick={onBack}
             aria-label="관리로 돌아가기"
-            className="inline-flex h-11 items-center gap-0.5 rounded-full border-[1.5px] border-white/55 pr-4 pl-2 text-[15px] font-semibold text-white transition hover:bg-white/10 focus-visible:outline-white active:bg-white/15"
+            className="inline-flex h-11 items-center gap-0.5 rounded-full border-[1.5px] border-brand-ink/25 pr-4 pl-2 text-[15px] font-semibold text-brand-ink transition hover:bg-surface/50 active:bg-surface/70"
           >
             <Icon name="chevronLeft" size={20} strokeWidth={2.2} />
             관리
@@ -57,7 +69,7 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
           <button
             type="button"
             onClick={() => setRenaming(true)}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-[15px] font-bold text-brand shadow-[0_2px_6px_rgb(4_40_66/0.18)] transition hover:bg-brand-soft focus-visible:outline-white active:bg-brand-soft"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[15px] font-bold text-brand-ink shadow-[0_1px_4px_rgb(31_95_140/0.14)] transition hover:bg-hover active:bg-muted"
           >
             <Icon name="edit" size={16} />
             이름 바꾸기

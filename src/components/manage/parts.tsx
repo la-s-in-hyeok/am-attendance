@@ -4,6 +4,8 @@ import { ROLE_LABEL, type Group, type Member, type Role } from '../../lib/types'
 import { useStore } from '../../store'
 import { useActiveGroups } from '../../hooks'
 import { currentSunday } from '../../lib/dates'
+import { useMyGroupId } from '../../lib/myGroup'
+import { GroupAvatar } from '../mail'
 import { labelDay, suffixExample } from './lib'
 import { useGroupInfo, useGroupMap } from './useManage'
 
@@ -158,7 +160,7 @@ export function ViewingDateNotice({ className = '' }: { className?: string }) {
   )
 }
 
-/** 목장 고르기 (큰 버튼 두 줄) */
+/** 목장 고르기 (큰 버튼 두 줄). 주소록처럼 목장 동그라미를 붙이고, 내 목장은 우표로 */
 export function GroupPicker({
   excludeId,
   onPick,
@@ -170,6 +172,7 @@ export function GroupPicker({
 }) {
   const groups = useActiveGroups()
   const info = useGroupInfo()
+  const myId = useMyGroupId()
   const list = groups.filter((g) => g.id !== excludeId)
   if (list.length === 0) return <p className="py-6 text-center text-sm text-ink-3">옮길 수 있는 다른 목장이 없어요.</p>
   return (
@@ -180,10 +183,20 @@ export function GroupPicker({
           type="button"
           disabled={disabled}
           onClick={() => onPick(g)}
-          className="flex min-h-[64px] flex-col items-start justify-center rounded-2xl border border-line bg-surface px-4 py-2.5 text-left transition hover:border-brand active:bg-brand-soft disabled:opacity-50"
+          className={`flex min-h-[64px] min-w-0 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition hover:border-brand active:bg-brand-soft disabled:opacity-50 ${
+            g.id === myId ? 'border-band-line bg-brand-soft/40' : 'border-line bg-surface'
+          }`}
         >
-          <span className="w-full truncate text-[15px] font-bold">{g.name}</span>
-          <span className="text-xs text-ink-3">{info.get(g.id)?.count ?? 0}명</span>
+          <span className="flex w-8 shrink-0 justify-center" aria-hidden="true">
+            <GroupAvatar groupId={g.id} name={g.name} size={30} />
+          </span>
+          <span className="min-w-0 flex-1">
+            {/* 좁은 휴대폰(320px)에서 'Living hope' 같은 긴 이름이 잘리지 않게 두 줄까지 */}
+            <span className="line-clamp-2 text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{g.name}</span>
+            <span className="block text-xs text-ink-3">
+              {info.get(g.id)?.count ?? 0}명{g.id === myId && <span className="font-semibold whitespace-nowrap text-brand-ink"> · 내 목장</span>}
+            </span>
+          </span>
         </button>
       ))}
     </div>
@@ -238,14 +251,5 @@ export function Collapsible({
       </button>
       {open && <div className="anim-fade divide-y divide-line border-t border-line">{children}</div>}
     </Card>
-  )
-}
-
-/** 첫 글자 동그라미 */
-export function Initial({ text }: { text: string }) {
-  return (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-[16px] font-bold text-brand-ink">
-      {Array.from(text.trim())[0]?.toUpperCase() ?? '?'}
-    </span>
   )
 }

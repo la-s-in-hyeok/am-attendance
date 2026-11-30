@@ -8,7 +8,7 @@ export function CopyButton({ copied, className = '', ...rest }: Props & { copied
   return (
     <button
       type="button"
-      className={`inline-flex h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[16px] font-bold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] transition hover:bg-brand-deep active:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${className}`}
+      className={`inline-flex h-[52px] min-w-0 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[16px] font-bold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] transition hover:bg-brand-deep active:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${className}`}
       {...rest}
     >
       <Icon name={copied ? 'check' : 'copy'} size={20} strokeWidth={2} />

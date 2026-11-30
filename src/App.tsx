@@ -11,6 +11,7 @@ import { TeamReportPage } from './pages/TeamReportPage'
 import { ManagePage } from './pages/ManagePage'
 import { CompletionAlerts } from './components/notify/CompletionAlerts'
 import { NotifyGate } from './components/notify/NotifyGate'
+import { MyGroupAsk } from './components/MyGroupSheet'
 
 /**
  * 큰 탭(아래 탭·PC 왼쪽 메뉴). 출석부 안에는 출석·출석보고·통계가 (AttendSectionTabs),
@@ -21,7 +22,7 @@ type Section = Extract<Tab, 'attend' | 'calendar' | 'groupReport' | 'manage'>
 const TABS: { id: Section; label: string; icon: IconName }[] = [
   { id: 'attend', label: '출석부', icon: 'users' },
   { id: 'calendar', label: '캘린더', icon: 'calendar' },
-  { id: 'groupReport', label: '보고서', icon: 'folder' },
+  { id: 'groupReport', label: '보고서', icon: 'mail' },
   { id: 'manage', label: '관리', icon: 'settings' },
 ]
 
@@ -179,8 +180,9 @@ export default function App() {
                 type="button"
                 onClick={() => goSection(t.id)}
                 aria-current={section === t.id ? 'page' : undefined}
-                className={`flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-semibold whitespace-nowrap transition ${
-                  section === t.id ? 'bg-brand text-white' : 'text-ink-2 hover:bg-brand-soft'
+                // 굵기는 한쪽에만: font-semibold 와 font-bold 가 같이 있으면 Tailwind 순서상 semibold 가 이겨요
+                className={`flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] whitespace-nowrap transition ${
+                  section === t.id ? 'bg-brand-soft font-bold text-brand-ink' : 'font-semibold text-ink-2 hover:bg-hover'
                 }`}
               >
                 <Icon name={t.icon} size={19} />
@@ -194,7 +196,7 @@ export default function App() {
         </aside>
 
         {/* min-w-0: 넓은 표가 있어도 본문이 화면 밖으로 밀려나지 않게 (표는 자기 칸 안에서 가로 스크롤) */}
-        <main className="mx-auto w-full max-w-3xl min-w-0 pt-3 xl:max-w-4xl pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:px-8 md:pt-8 md:pb-12">
+        <main className="mx-auto w-full max-w-3xl min-w-0 pt-3 xl:max-w-4xl pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--nav-space)+2.5rem)] pl-[max(1rem,env(safe-area-inset-left))] md:px-8 md:pt-8 md:pb-12">
           {tab === 'attend' && <AttendPage />}
           {tab === 'report' && <ReportPage />}
           {tab === 'stats' && <StatsPage />}
@@ -204,12 +206,14 @@ export default function App() {
           {tab === 'manage' && <ManagePage />}
         </main>
 
-        {/* 휴대폰: 아래 탭 */}
+        {/* 휴대폰: 아래 탭 (화면 아래에 떠 있는 둥근 종이 막대. 높이는 index.css 의 --nav-space 와 맞춰요) */}
         <nav
           aria-label="메뉴"
-          className="kb-hide no-print safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 shadow-[0_-4px_16px_rgb(16_42_67/0.06)] backdrop-blur-xl md:hidden"
+          className="kb-hide no-print pointer-events-none fixed inset-x-0 bottom-0 z-40 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
         >
-          <div className="mx-auto flex max-w-lg">
+          {/* 떠 있는 막대 옆·아래 틈으로 본문 글씨가 비치지 않게 바탕색으로 살짝 덮어요 (위로 갈수록 옅게) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(var(--nav-space)+16px)] bg-linear-to-t from-bg from-55% to-bg/0" />
+          <div className="pointer-events-auto mx-auto flex h-[62px] max-w-lg rounded-[24px] border border-line/80 bg-surface/95 shadow-[0_6px_24px_rgb(70_52_24/0.13)] backdrop-blur-xl">
             {TABS.map((t) => {
               const on = section === t.id
               return (
@@ -219,11 +223,11 @@ export default function App() {
                   onClick={() => goSection(t.id)}
                   aria-current={on ? 'page' : undefined}
                   // 4칸이라 320px 폭에서 한 칸이 80px: 이름이 한 줄에 들어가게 줄바꿈을 막는다
-                  className={`flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[13px] leading-none tracking-tight whitespace-nowrap transition ${
-                    on ? 'font-bold text-brand' : 'font-medium text-ink-3'
+                  className={`flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12.5px] leading-none tracking-tight whitespace-nowrap transition ${
+                    on ? 'font-bold text-brand-ink' : 'font-medium text-ink-3'
                   }`}
                 >
-                  <span className={`flex h-[30px] w-14 items-center justify-center rounded-full transition ${on ? 'bg-brand-soft' : ''}`}>
+                  <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${on ? 'bg-brand-soft' : ''}`}>
                     <Icon name={t.icon} size={20} strokeWidth={on ? 2.2 : 1.9} />
                   </span>
                   {t.label}
@@ -235,6 +239,8 @@ export default function App() {
 
         <Toasts />
         <CompletionAlerts />
+        {/* 처음 한 번: 어느 목장을 맡고 계세요? (내 목장 = 이 휴대폰에서만 우표로 표시) */}
+        <MyGroupAsk />
       </div>
     </NotifyGate>
   )

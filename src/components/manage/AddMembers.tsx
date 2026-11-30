@@ -132,7 +132,7 @@ export function AddMembers({ group }: { group: Group }) {
               type="button"
               disabled={!one || busy}
               onClick={() => void addOne()}
-              className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-brand px-5 text-[15px] font-semibold text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] transition hover:bg-brand-deep active:bg-brand-deep disabled:cursor-not-allowed disabled:bg-ink-3 disabled:opacity-60 disabled:shadow-none"
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-brand px-5 text-[15px] font-semibold text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] transition hover:bg-brand-deep active:bg-brand-deep disabled:cursor-not-allowed disabled:bg-ink-3 disabled:opacity-60 disabled:shadow-none"
             >
               <Icon name="plus" size={18} />
               추가

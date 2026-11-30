@@ -2,15 +2,16 @@ import { useStore } from '../../store'
 import { addDays, currentSunday, labelMD } from '../../lib/dates'
 import { Icon } from '../ui'
 
-/** ‹ 11월 15일 › — 목장 화면 위쪽에 들어가는 작은 주일 이동 */
+/** ‹ 11월 15일 › — 목장 화면 위쪽에 들어가는 작은 주일 이동 (흰 종이 막대, 누르면 베이지 네모) */
 export function CompactWeekSwitcher() {
   const date = useStore((s) => s.date)
   const setDate = useStore((s) => s.setDate)
   const thisSunday = currentSunday()
   const canNext = date < addDays(thisSunday, 7)
-  const btn = 'flex h-11 w-11 items-center justify-center rounded-full text-brand transition hover:bg-brand-soft active:bg-brand-soft disabled:text-ink-3 disabled:opacity-40 disabled:hover:bg-transparent'
+  const btn =
+    'flex h-11 w-11 items-center justify-center rounded-[15px] text-ink-2 transition hover:bg-muted active:bg-track disabled:opacity-40 disabled:hover:bg-transparent'
   return (
-    <div className="flex shrink-0 items-center rounded-full bg-surface shadow-[var(--shadow-card)] ring-1 ring-line">
+    <div className="flex shrink-0 items-center rounded-[16px] bg-surface shadow-[var(--shadow-card)] ring-1 ring-line">
       <button type="button" aria-label="지난 주일" className={btn} onClick={() => setDate(addDays(date, -7))}>
         <Icon name="chevronLeft" size={18} strokeWidth={2.2} />
       </button>

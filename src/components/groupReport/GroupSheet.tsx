@@ -1,27 +1,32 @@
 import { useRef, useState } from 'react'
 import type { Group, ISODate, ReportFile } from '../../lib/types'
 import { useStore } from '../../store'
+import { useMyGroupId } from '../../lib/myGroup'
 import { Button, Confirm, Icon, Sheet } from '../ui'
+import { EnvelopeIcon, GroupAvatar, MineStamp, Postmark } from '../mail'
 import { StateIcon } from '../report/StatusGrid'
 import { useGroupReports } from './useGroupReports'
 import { useUploadFlow } from './useUploadFlow'
-import { ClosedNote, FlowView } from './UploadFlowView'
+import { ClosedNote } from './UploadFlowView'
+import { ComposeView } from './ComposeView'
 import { openReportPdf, useReportUrl } from './ReportUrl'
 import { PinSheet } from './PinSheet'
-import { kstDateTime, sizeLabel } from './format'
+import { sizeLabel } from './format'
+import { sentText, stampDay, stampYear } from './mailFormat'
+import { Chip, PdfFileIcon } from './mailParts'
 
 /** 2주가 지난 주 (마감하지 않았어도 더 올리거나 지울 수 없어요) */
 const EXPIRED_TEXT = '2주가 지난 주라 더 올릴 수 없어요.'
 
 /**
- * 목장 하나의 보고서 창.
- * - 마감 전·안 냄: '보고서 올리기' → PDF로 바꾸기 → 미리 보기 → [이대로 제출]
- * - 내가 냄: 파일 카드 + [PDF 보기] (+ 마감 전 [다른 파일로 바꾸기] [삭제])
- * - 남이 냄: '제출했어요 · 쪽수 · 낸 시각' + 자물쇠 안내만 (열기·바꾸기·지우기 없음).
+ * 목장 하나의 보고서 창 (편지 모양).
+ * - 마감 전·안 냄: '메일 쓰기' (보내는 목장 · 받는 사람 · 제목 → 파일 첨부 → PDF로 바꾸기 → 첨부 카드 → [이대로 보내기])
+ * - 내가 냄: 보낸 목장 머리(소인) + 첨부 카드 + [PDF 보기] (+ 마감 전 [다른 파일로 바꾸기] [지우기])
+ * - 남이 냄: 보낸 목장 머리 + 봉한 편지 ('제출했어요 · 쪽수' + 자물쇠 안내만. 열기·바꾸기·지우기 없음).
  *   마감 전이면 작은 '담당 비밀번호로 지우기' (잘못 낸 것 정리용)
  * - 마감 후·2주 지난 주: 낸 목장은 (내 것이면) 보기만, 안 낸 목장은 안내만
  * - 2주가 지나 파일을 지운 보고서(record)는 남이 낸 것처럼 '제출했어요'만
- * - 보관함이 다 찼으면 올리기 대신 안내만
+ * - 보관함이 다 찼으면 보내기 대신 안내만
  */
 export function GroupSheet({
   date,
@@ -40,8 +45,10 @@ export function GroupSheet({
   storageFull?: boolean
   onClose: () => void
 }) {
+  // 아직 안 낸 목장에 보낼 수 있으면 '보고서 보내기' (편지 쓰기 창)
+  const composing = !file && !closed && !expired && !storageFull
   return (
-    <Sheet open={group !== null} onClose={onClose} title={group ? `${group.name} 목장 보고서` : undefined}>
+    <Sheet open={group !== null} onClose={onClose} title={group ? (composing ? '보고서 보내기' : `${group.name} 목장 보고서`) : undefined}>
       {group && (
         <SheetBody
           key={`${date}|${group.id}`}
@@ -119,17 +126,19 @@ function SheetBody({
     if (ok) useStore.getState().toast(`${group.name} 목장 보고서를 지웠어요`, 'info')
   }
 
-  // 올리는 흐름 중이면 그 화면
-  if (st.step !== 'idle') {
+  // 올리는 흐름 중이거나, 아직 안 낸 목장이 보낼 수 있으면 '메일 쓰기' 화면
+  if (st.step !== 'idle' || (!file && !locked && !storageFull)) {
     return (
       <>
         {picker}
-        <FlowView
+        <ComposeView
+          date={date}
+          group={group}
           state={st}
-          closed={locked}
-          closedText={lockedText}
+          locked={locked}
+          lockedText={lockedText}
+          onPick={choose}
           onSubmit={() => void flow.submit()}
-          onRepick={choose}
           onCancel={flow.reset}
           onClose={onClose}
         />
@@ -140,10 +149,10 @@ function SheetBody({
   return (
     <>
       {picker}
-      <StatusLine done={!!file} closed={closed} />
+      <SenderHead group={group} file={file} fromHere={mine} closed={closed} />
       {file && !mine ? (
         <>
-          <OtherFileCard pages={file.pages} uploadedAt={file.uploadedAt} record={!!file.record} expired={expired} />
+          <SealedLetter pages={file.pages} record={!!file.record} expired={expired} />
           {!locked && !file.record && (
             <div className="mt-3 flex justify-end">
               <button
@@ -159,44 +168,41 @@ function SheetBody({
         </>
       ) : file?.path ? (
         <>
-          <FileCard file={file} />
+          <AttachmentCard file={file} />
           <div className="mt-4 space-y-2">
             <ViewPdfButton path={file.path} />
             {!locked && (
-              <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1" icon="folder" onClick={choose} disabled={deleting || storageFull}>
+              // 320px 폭(창 안 280px)에서는 두 단추가 한 줄에 안 들어가서 위아래로
+              <div className="flex flex-col gap-2 min-[360px]:flex-row">
+                <Button variant="secondary" className="min-w-0 whitespace-nowrap min-[360px]:flex-1" icon="paperclip" onClick={choose} disabled={deleting || storageFull}>
                   다른 파일로 바꾸기
                 </Button>
-                <Button variant="secondary" className="shrink-0 text-danger" icon="trash" onClick={() => setAskDelete(true)} disabled={deleting}>
-                  {deleting ? '지우는 중…' : '삭제'}
-                </Button>
+                {/* 연한 빨강 (지우기) */}
+                <button
+                  type="button"
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border border-danger-line bg-danger-soft px-4 text-[15px] font-semibold whitespace-nowrap text-danger transition hover:bg-[#ffe9e3] active:bg-[#ffe1d9] disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => setAskDelete(true)}
+                  disabled={deleting}
+                >
+                  <Icon name="trash" size={18} />
+                  {deleting ? '지우는 중…' : '지우기'}
+                </button>
               </div>
             )}
           </div>
-          {locked && (
-            <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
-              {closed ? '마감돼서 바꾸거나 지울 수 없어요.' : '2주가 지난 주라 바꾸거나 지울 수 없어요.'}
-            </p>
-          )}
+          <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
+            {locked
+              ? closed
+                ? '마감돼서 바꾸거나 지울 수 없어요.'
+                : '2주가 지난 주라 바꾸거나 지울 수 없어요.'
+              : '다른 휴대폰에서는 이 보고서가 왔다는 것과 올린 시간만 보여요.'}
+          </p>
           {!locked && storageFull && <StorageFullNote className="mt-3" />}
         </>
       ) : locked ? (
         <ClosedNote>{lockedText}</ClosedNote>
-      ) : storageFull ? (
-        <StorageFullNote />
       ) : (
-        <>
-          <Button size="lg" icon="folder" className="w-full" onClick={choose}>
-            보고서 올리기
-          </Button>
-          <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
-            한글(hwp·hwpx), 워드(docx), PDF, 사진을 고르면 PDF로 바꿔서 내요. 마감 전에는 언제든 지우고 다시 올릴 수 있어요.
-          </p>
-          <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink-3">
-            <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
-            낸 보고서는 낸 사람만 볼 수 있어요. 올린 휴대폰의 이 앱(홈 화면 앱이면 홈 화면 앱)에서 열어 주세요.
-          </p>
-        </>
+        <StorageFullNote />
       )}
       <PinSheet
         open={askPin}
@@ -229,19 +235,54 @@ function SheetBody({
   )
 }
 
-/** 남이 낸 보고서: 냈다는 것만 (파일 이름·내용은 낸 사람만 볼 수 있어요) */
-function OtherFileCard({ pages, uploadedAt, record, expired }: { pages: number; uploadedAt: string; record: boolean; expired: boolean }) {
-  const when = kstDateTime(uploadedAt)
+/**
+ * 보낸 목장 머리: 목장 동그라미(내 목장은 우표) · 이름 · 올린 때, 낸 보고서면 오른쪽에 소인.
+ * 아래 작은 알약: 제출됨/미제출 · 이 휴대폰에서 보냄 · 마감됨
+ */
+function SenderHead({ group, file, fromHere, closed }: { group: Group; file: ReportFile | undefined; fromHere: boolean; closed: boolean }) {
+  const isMine = useMyGroupId() === group.id
+  const when = file ? sentText(file.uploadedAt) : ''
+  const day = file ? stampDay(file.uploadedAt) : ''
+  const year = file ? stampYear(file.uploadedAt) : ''
   return (
-    <div className="rounded-2xl border border-line bg-hover p-3.5">
+    <div className="mb-4">
       <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ok-soft text-ok" aria-hidden="true">
-          <Icon name="doc" size={22} />
+        <GroupAvatar groupId={group.id} name={group.name} size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            {/* 긴 목장 이름은 줄여 쓰지 않고 줄을 바꿔요 */}
+            <span className="min-w-0 text-[17px] leading-snug font-bold break-keep [overflow-wrap:anywhere]">{group.name} 목장</span>
+            {isMine && <MineStamp />}
+          </p>
+          <p className="tabular mt-0.5 text-[13px] leading-snug text-ink-3">
+            {file ? (when ? `${when}에 올림` : '보고서를 냈어요') : '아직 보내지 않았어요'}
+          </p>
+        </div>
+        {/* 낸 보고서 = 소인이 찍힌 편지 (꾸밈이라 화면 읽기에서는 아래 '제출됨'으로 읽어요) */}
+        {file && day && <Postmark top={year} bottom={day} size={50} tone="ok" className="mr-1" />}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        <Chip tone={file ? 'ok' : 'danger'} icon={<StateIcon done={!!file} size={14} />}>
+          {file ? '제출됨' : '미제출'}
+        </Chip>
+        {file && fromHere && <Chip icon={<Icon name="send" size={13} strokeWidth={2.2} />}>이 휴대폰에서 보냄</Chip>}
+        {closed && <Chip icon={<Icon name="lock" size={13} strokeWidth={2.2} />}>마감됨</Chip>}
+      </div>
+    </div>
+  )
+}
+
+/** 남이 낸 보고서: 봉한 편지 (냈다는 것만. 파일 이름·내용은 낸 사람만 볼 수 있어요) */
+function SealedLetter({ pages, record, expired }: { pages: number; record: boolean; expired: boolean }) {
+  return (
+    <div className="rounded-[18px] border border-line bg-bg/70 p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-[#b9a88e] shadow-[0_1px_3px_rgb(70_52_24/0.1)]" aria-hidden="true">
+          <EnvelopeIcon size={28} />
         </span>
         <p className="tabular min-w-0 text-[15px] leading-snug font-bold">
           제출했어요
           {pages > 0 && <span className="font-semibold text-ink-2"> · {pages}쪽</span>}
-          {when && <span className="font-semibold text-ink-2"> · {when}</span>}
         </p>
       </div>
       {/* '냈다'는 기록만 남은 보고서는 제출했다는 것만 (열기·바꾸기 안내 없음) */}
@@ -263,7 +304,7 @@ function OtherFileCard({ pages, uploadedAt, record, expired }: { pages: number; 
 /** 보관함이 다 차서 지금은 올릴 수 없어요 */
 function StorageFullNote({ className = '' }: { className?: string }) {
   return (
-    <div className={`flex items-start gap-2.5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-[14px] leading-relaxed text-ink-2 ${className}`} role="note">
+    <div className={`flex items-start gap-2.5 rounded-[18px] border border-danger-line bg-danger-soft p-4 text-[14px] leading-relaxed text-ink-2 ${className}`} role="note">
       <Icon name="alert" size={18} className="mt-0.5 shrink-0 text-danger" />
       <span>
         <b className="font-bold text-danger">보관함이 거의 다 차서 지금은 올릴 수 없어요.</b>
@@ -273,35 +314,18 @@ function StorageFullNote({ className = '' }: { className?: string }) {
   )
 }
 
-function StatusLine({ done, closed }: { done: boolean; closed: boolean }) {
-  return (
-    <p className={`mb-3 inline-flex items-center gap-1.5 text-[14px] font-bold ${done ? 'text-ok' : 'text-danger'}`}>
-      <StateIcon done={done} />
-      {done ? '제출' : '미제출'}
-      {closed && (
-        <span className="ml-1 inline-flex items-center gap-1 font-semibold text-ink-3">
-          <Icon name="lock" size={14} /> 마감됨
-        </span>
-      )}
-    </p>
-  )
-}
-
-function FileCard({ file }: { file: ReportFile }) {
-  const when = kstDateTime(file.uploadedAt)
+/** 내가 낸 보고서의 첨부 카드 */
+function AttachmentCard({ file }: { file: ReportFile }) {
   const size = sizeLabel(file.sizeBytes ?? 0)
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-line bg-hover p-3.5">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ok-soft text-ok" aria-hidden="true">
-        <Icon name="doc" size={22} />
-      </span>
+    <div className="flex items-center gap-3 rounded-[18px] border border-line bg-surface p-3.5">
+      <PdfFileIcon size={42} />
       <div className="min-w-0 flex-1">
         <p className="text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{file.fileName ?? '보고서.pdf'}</p>
         <p className="tabular mt-0.5 text-[13px] text-ink-2">
           {file.pages > 0 ? `${file.pages}쪽` : 'PDF'}
           {size && ` · ${size}`}
         </p>
-        {when && <p className="mt-0.5 text-[13px] text-ink-3">{when}에 냄</p>}
       </div>
     </div>
   )
@@ -311,7 +335,7 @@ function FileCard({ file }: { file: ReportFile }) {
 function ViewPdfButton({ path }: { path: string }) {
   const url = useReportUrl(path)
   const look =
-    'inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[15px] font-semibold text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] transition hover:bg-brand-deep active:bg-brand-deep'
+    'inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[16px] font-bold text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] transition hover:bg-brand-deep active:bg-brand-deep'
   if (url)
     return (
       <a href={url} target="_blank" rel="noopener" className={look}>

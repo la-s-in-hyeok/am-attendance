@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { Icon } from '../components/ui'
+import { LetterEnvelope } from '../components/notify/Envelope'
 
 const MIN = 4
 const MAX = 8
@@ -104,30 +105,31 @@ export function LoginPage() {
   const canSubmit = code.length >= MIN && !busy
 
   /*
-   * 휴대폰: 위에 로고·점, 아래에 키패드 (엄지가 닿는 자리). 화면이 낮으면(360×640 등) 간격·키 높이가 줄어 스크롤 없이 다 보인다.
+   * 휴대폰: 위에 편지 봉투(제목·우표·비밀번호 점), 아래에 키패드 (엄지가 닿는 자리). 화면이 낮으면(360×640 등) 간격·키 높이가 줄어 스크롤 없이 다 보인다.
    * PC·태블릿: 가운데에 모아서.
+   * 봉투: 비밀번호 점은 받는 사람 주소 칸처럼 점선 위에. 확인하는 동안 봉투 안의 편지가 살짝 올라오고, 틀리면 봉투가 흔들려요.
    * (safe-top/safe-bottom 은 padding 을 덮어쓰므로 바깥 상자에만 두고, 안쪽 상자가 여백을 맡는다)
    */
   return (
     <div className="safe-top safe-bottom flex min-h-full flex-col bg-bg">
       <div className="flex flex-1 flex-col items-center justify-between px-6 py-8 supports-[height:1dvh]:py-[clamp(12px,3dvh,32px)] md:justify-center md:gap-12">
-        <div className="flex flex-col items-center text-center">
-          <img
-            src="./logo-full.png"
-            alt="AM청년회"
-            className="mb-6 h-16 w-auto supports-[height:1dvh]:mb-[clamp(12px,3dvh,24px)] supports-[height:1dvh]:h-[clamp(44px,8dvh,64px)]"
-          />
-          <h1 className="text-2xl font-extrabold tracking-tight">AM청년회</h1>
-          <p className="mt-1.5 text-sm text-ink-3">목자·총무 비밀번호를 입력해 주세요</p>
-
-          <div
-            className="mt-9 flex h-5 items-center gap-3.5 supports-[height:1dvh]:mt-[clamp(16px,4dvh,36px)]"
+        <div className="flex w-full flex-col items-center text-center">
+          <LetterEnvelope
+            opening={busy}
             style={shake ? { animation: 'shake .35s' } : undefined}
+            head={
+              <>
+                <h1 className="text-2xl font-extrabold tracking-tight">AM청년회</h1>
+                <p className="mt-1 text-sm leading-snug text-ink-3">목자·총무 비밀번호를 입력해 주세요</p>
+              </>
+            }
           >
-            {Array.from({ length: dots }).map((_, i) => (
-              <span key={i} className={`h-4 w-4 rounded-full transition ${i < code.length ? 'scale-110 bg-brand' : 'bg-line'}`} />
-            ))}
-          </div>
+            <div className="mt-5 flex h-9 items-center justify-center gap-3.5 border-b-[1.5px] border-dashed border-track pb-1 supports-[height:1dvh]:mt-[clamp(12px,2.5dvh,20px)]">
+              {Array.from({ length: dots }).map((_, i) => (
+                <span key={i} className={`h-4 w-4 rounded-full transition ${i < code.length ? 'scale-110 bg-brand' : 'bg-track'}`} />
+              ))}
+            </div>
+          </LetterEnvelope>
           <p className="mt-3 min-h-5 max-w-xs text-sm font-semibold text-danger" role="alert">
             {error}
           </p>
@@ -148,7 +150,7 @@ export function LoginPage() {
               type="button"
               disabled={!canSubmit}
               onClick={() => submit(code)}
-              className={`${KEY_H} flex items-center justify-center rounded-2xl bg-brand text-[17px] font-bold text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] transition select-none active:scale-95 disabled:bg-line disabled:text-ink-3 disabled:shadow-none`}
+              className={`${KEY_H} flex items-center justify-center rounded-2xl bg-brand text-[17px] font-bold text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] transition select-none active:scale-95 disabled:bg-line disabled:text-ink-3 disabled:shadow-none`}
             >
               {busy ? '…' : '확인'}
             </button>

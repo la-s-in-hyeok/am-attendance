@@ -18,18 +18,18 @@ export interface Kpi {
   barnabas: number
 }
 
-/** 요약 칸 하나. brand 이면 파랗게 칠한 대표 칸 */
+/** 요약 칸 하나. brand 이면 머리띠와 같은 연한 파랑 대표 칸 (진한 파랑 글자) */
 function Tile({ label, value, sub, brand }: { label: string; value: ReactNode; sub: ReactNode; brand?: boolean }) {
   return (
     <div
       className={`flex min-h-[96px] min-w-0 flex-col justify-between gap-1.5 rounded-2xl p-3 sm:p-4 ${
-        brand ? 'bg-brand text-white shadow-[0_4px_12px_rgb(10_114_180/0.22)]' : 'bg-surface text-ink shadow-[var(--shadow-card)]'
+        brand ? 'bg-band text-brand-ink shadow-[inset_0_0_0_1px_var(--color-band-line)]' : 'bg-surface text-ink shadow-[var(--shadow-card)]'
       }`}
     >
-      <p className={`text-[12px] leading-tight font-semibold sm:text-[13px] ${brand ? 'text-white' : 'text-ink-3'}`}>{label}</p>
+      <p className={`text-[12px] leading-tight font-semibold sm:text-[13px] ${brand ? 'text-brand-ink' : 'text-ink-3'}`}>{label}</p>
       <div>
         <p className="tabular text-[28px] leading-none font-bold tracking-tight sm:text-[30px]">{value}</p>
-        <div className={`mt-1.5 min-h-4 text-[12px] leading-tight font-medium sm:text-[13px] ${brand ? 'text-white' : 'text-ink-3'}`}>{sub}</div>
+        <div className={`mt-1.5 min-h-4 text-[12px] leading-tight font-medium sm:text-[13px] ${brand ? 'text-brand-ink' : 'text-ink-3'}`}>{sub}</div>
       </div>
     </div>
   )
@@ -63,7 +63,7 @@ function AvgSplit({ parts }: { parts: NonNullable<Kpi['avgParts']> }) {
   )
 }
 
-/** 고른 달 요약 세 칸: 평균 출석률(파랑) · 평균 출석 · 출석 받은 주일 */
+/** 고른 달 요약 세 칸: 평균 출석률(연한 파랑) · 평균 출석 · 출석 받은 주일 */
 export function KpiTiles({ kpi }: { kpi: Kpi }) {
   const ratePct = kpi.rate === null ? null : Math.round(kpi.rate * 100)
   return (

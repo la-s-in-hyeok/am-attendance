@@ -2,6 +2,8 @@ import { useId } from 'react'
 import type { GroupDayState } from '../../lib/types'
 import { ABSENCE_KIND_LABEL, presentOfTotal, type AbsenceCategory, type AbsenceGroup, type AbsenceReport } from '../../lib/report'
 import { STATUS_STYLE } from '../ui'
+import { EnvelopeIcon, MineStamp } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 /** 목장 완료 상태 글: 완료 / 수정 중 / 미완료 */
 export function dayStateLabel(state: GroupDayState | undefined): string {
@@ -41,14 +43,18 @@ export function StatusGrid({
   onOpen: (groupId: string) => void
 }) {
   const headId = useId()
+  const myGroupId = useMyGroupId()
   const groups = report.groups
   const done = groups.filter((g) => stateOf(g.group.id) === 'done').length
 
   return (
     <section aria-labelledby={headId} className="@container">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
-        <h2 id={headId} className="text-[16px] font-bold">
-          보고 완료 <span className="tabular text-ok">{done}</span> <span className="tabular font-medium text-ink-3">/ {groups.length}</span>
+        <h2 id={headId} className="flex items-center gap-2 text-[16px] font-bold">
+          <EnvelopeIcon size={22} className="shrink-0 text-[#cbbca5]" />
+          <span>
+            보고 완료 <span className="tabular text-ok">{done}</span> <span className="tabular font-medium text-ink-3">/ {groups.length}</span>
+          </span>
         </h2>
         <span className="flex items-center gap-3 text-[12px] font-medium text-ink-3" aria-hidden="true">
           <span className="inline-flex items-center gap-1.5">
@@ -65,7 +71,7 @@ export function StatusGrid({
       <ul className="grid grid-cols-3 gap-2 @lg:grid-cols-4 @2xl:grid-cols-5">
         {groups.map((g) => (
           <li key={g.group.id} className="flex min-w-0">
-            <StatusTile g={g} state={stateOf(g.group.id)} onOpen={onOpen} />
+            <StatusTile g={g} state={stateOf(g.group.id)} mine={g.group.id === myGroupId} onOpen={onOpen} />
           </li>
         ))}
       </ul>
@@ -75,7 +81,18 @@ export function StatusGrid({
   )
 }
 
-function StatusTile({ g, state, onOpen }: { g: AbsenceGroup; state: GroupDayState | undefined; onOpen: (groupId: string) => void }) {
+function StatusTile({
+  g,
+  state,
+  mine,
+  onOpen,
+}: {
+  g: AbsenceGroup
+  state: GroupDayState | undefined
+  /** 이 휴대폰의 '내 목장' (이름 아래 우표 딱지) */
+  mine: boolean
+  onOpen: (groupId: string) => void
+}) {
   const done = state === 'done'
   const s = g.summary
   const label = dayStateLabel(state)
@@ -86,14 +103,17 @@ function StatusTile({ g, state, onOpen }: { g: AbsenceGroup; state: GroupDayStat
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={`${g.group.name} 목장 ${label}, ${showUnchecked ? `${sub}명` : sub}`}
+      aria-label={`${g.group.name} 목장${mine ? ' (내 목장)' : ''} ${label}, ${showUnchecked ? `${sub}명` : sub}`}
       onClick={() => onOpen(g.group.id)}
       className={`flex min-h-[92px] w-full min-w-0 flex-col items-stretch justify-between gap-1.5 rounded-2xl border-[1.5px] px-2 py-2.5 text-left transition active:scale-[0.98] min-[375px]:px-2.5 sm:px-3 ${
         done ? 'border-ok-line bg-ok-soft hover:border-ok/50' : 'border-danger-line bg-danger-soft hover:border-danger/50'
       }`}
     >
       {/* 긴 목장 이름은 줄여 쓰지 않고 줄을 바꾼다 */}
-      <span className="text-[15px] leading-tight font-bold break-keep text-ink [overflow-wrap:anywhere]">{g.group.name}</span>
+      <span className="flex min-w-0 flex-col items-start gap-1">
+        <span className="text-[15px] leading-tight font-bold break-keep text-ink [overflow-wrap:anywhere]">{g.group.name}</span>
+        {mine && <MineStamp />}
+      </span>
       <span className="flex flex-col gap-0.5">
         <span className={`inline-flex items-center gap-1 text-[13px] leading-snug font-bold ${done ? 'text-ok' : 'text-danger'}`}>
           <StateIcon done={done} />

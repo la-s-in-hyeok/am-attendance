@@ -12,6 +12,8 @@ import { AddMemberInline } from './AddMemberInline'
 import { CompactWeekSwitcher } from './CompactWeekSwitcher'
 import { useToggleAttendance } from './attendUtils'
 import { ServiceSwitch, useServiceMode } from './serviceMode'
+import { GroupAvatar } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 /** 목장 하나의 출석 체크 화면 */
 export function GroupDetail({ groupId }: { groupId: string }) {
@@ -23,6 +25,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
   const day = useStore((s) => s.groupDays[groupDayKey(date, groupId)])
   const toastLocked = useStore((s) => s.toastLocked)
   const service = useServiceMode((s) => s.service)
+  const mine = useMyGroupId() === groupId
   const toggle = useToggleAttendance(date)
   const absence = useAbsenceSheet(date)
 
@@ -57,10 +60,12 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             type="button"
             onClick={back}
             aria-label="목장 목록으로"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-brand shadow-[var(--shadow-card)] ring-1 ring-line transition hover:bg-brand-soft active:bg-brand-soft"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-surface text-brand-ink shadow-[var(--shadow-card)] ring-1 ring-line transition hover:bg-muted active:bg-muted"
           >
             <Icon name="chevronLeft" size={24} strokeWidth={2.4} />
           </button>
+          {/* 내 목장이면 이름 앞에 우표 (화면 읽기에서는 '내 목장'으로 읽어요). 아주 좁은 휴대폰은 이름 자리가 모자라서 아래 줄에 */}
+          {mine && <GroupAvatar groupId={groupId} name={name} size={20} className="-rotate-3 max-[359px]:hidden" />}
           <h1 className="line-clamp-2 min-w-0 flex-1 text-[21px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] md:text-[23px]">
             {name}
           </h1>
@@ -70,7 +75,10 @@ export function GroupDetail({ groupId }: { groupId: string }) {
           <>
             {/* 1부/2부 고르기는 목록을 내려도 늘 보이도록 고정 막대에 둔다 */}
             <div className="mt-2 flex min-h-11 items-center justify-between gap-2 text-[14px]">
-              <p className="tabular min-w-0 truncate font-semibold text-ink-2">
+              {/* 위 줄 우표(max-[359px]:hidden)와 짝: 359px 이상이면 위 줄에만 */}
+              {mine && <GroupAvatar groupId={groupId} name={name} size={20} className="-rotate-3 min-[359px]:hidden" />}
+              {/* 아주 좁은 휴대폰은 우표 자리만큼 좁아져서, 줄여 쓰지 않고 두 줄로 (미확인 수가 잘리지 않게) */}
+              <p className="tabular min-w-0 flex-1 leading-snug font-semibold text-ink-2 min-[359px]:truncate">
                 출석 <span className="text-[16px] font-bold text-brand">{c.present}</span>
                 <span className="text-ink-3"> / 총원 {c.total}</span>
                 <span className="text-ink-3"> · 미확인 </span>
@@ -236,7 +244,7 @@ function CompleteBar({ groupId, date, day, unchecked }: { groupId: string; date:
 
   return (
     <>
-      <div className="kb-hide sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mt-5 md:bottom-6 md:mx-auto md:max-w-md">
+      <div className="kb-hide sticky bottom-[calc(var(--nav-space)+0.75rem)] z-20 mt-5 md:bottom-6 md:mx-auto md:max-w-md">
         {/* 완료 = 초록 막대(체크·글자 함께), 완료 전·수정 중 = 파란 큰 버튼 */}
         <div
           className={`rounded-[24px] p-2 shadow-[var(--shadow-pop)] ring-1 backdrop-blur-xl ${
@@ -306,7 +314,7 @@ function Notice({
       <button
         type="button"
         onClick={onAction}
-        className="relative h-9 shrink-0 rounded-full bg-surface px-3.5 text-[13px] font-bold text-brand shadow-[0_1px_3px_rgb(16_42_67/0.1)] before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+        className="relative h-9 shrink-0 rounded-full bg-surface px-3.5 text-[13px] font-bold text-brand-ink shadow-[0_1px_3px_rgb(70_52_24/0.1)] before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
       >
         {action}
       </button>

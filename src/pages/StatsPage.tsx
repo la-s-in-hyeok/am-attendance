@@ -122,7 +122,8 @@ export function StatsPage() {
   // 휴대폰은 탭 제목(출석·출석보고·통계)과 연도 고르기가 한 줄에 안 들어가서, 연도는 띠 아래 줄로 내린다
   const header = (hasTabs: boolean) => (
     <PageHeader title="통계" nav={<AttendSectionTabs />} right={<div className="max-md:hidden">{yearSwitch}</div>}>
-      <div className={`flex min-h-12 items-center justify-center rounded-full bg-brand-deep md:hidden ${hasTabs ? 'mb-2.5' : ''}`}>{yearSwitch}</div>
+      {/* 휴대폰: 띠 안 흰 종이 막대(연도 고르기)를 가운데에 */}
+      <div className={`flex min-h-12 items-center justify-center md:hidden ${hasTabs ? 'mb-2.5' : ''}`}>{yearSwitch}</div>
       {hasTabs ? tabs : undefined}
     </PageHeader>
   )

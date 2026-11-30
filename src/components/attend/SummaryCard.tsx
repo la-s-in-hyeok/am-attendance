@@ -1,60 +1,60 @@
-import type { ReactNode } from 'react'
 import type { WeekTotals } from '../../lib/compute'
 import { pct, rate } from '../../lib/compute'
-import { Card, Icon, Ring } from '../ui'
+import { Card, Icon } from '../ui'
+import { AirmailEdge } from '../report/letter'
+import { absentOf, AttendBar, BAR_DOT } from './AttendBar'
 import type { NoteSection } from './WeekNoteEditor'
 
 /**
- * 그 주일 전체 요약: 총 출석(목장원 + 새신자 + 방문 + 바나바), 목장원 출석률, 1부·2부·미확인.
+ * 그 주일 전체 요약 (편지 봉투처럼 위에 항공 우편 빗금): 총 출석(목장원 + 새신자 + 방문 + 바나바), 목장원 출석률,
+ * 1부·2부·결석·미확인 쌓인 막대와 범례.
  * 아래 새신자·방문·바나바 칸을 누르면 적는 창이 그 자리로 열린다
  */
 export function SummaryCard({ totals, onOpenNotes }: { totals: WeekTotals; onOpenNotes: (section: NoteSection) => void }) {
   const r = rate(totals.present, totals.total)
   const allChecked = totals.total > 0 && totals.unchecked === 0
+  const absent = absentOf(totals)
 
   return (
     <>
-      <Card className="flex flex-col gap-3 px-[18px] py-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-ink-2">총 출석</p>
-            <p className="mt-0.5 flex items-baseline gap-0.5 text-brand">
-              <span className="tabular text-[44px] leading-none font-bold tracking-[-0.02em]">{totals.grandTotal}</span>
-              <span className="text-[20px] leading-none font-bold">명</span>
-            </p>
+      <Card className="overflow-hidden">
+        <AirmailEdge />
+        <div className="flex flex-col gap-3 px-[18px] pt-3.5 pb-4">
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-ink-2">총 출석</p>
+              <p className="mt-1 flex items-baseline gap-0.5 text-brand-ink">
+                <span className="tabular text-[44px] leading-none font-bold tracking-[-0.02em]">{totals.grandTotal}</span>
+                <span className="text-[20px] leading-none font-bold">명</span>
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="text-[12px] font-semibold text-ink-2">목장원 출석률</p>
+              <p className="tabular mt-1 flex flex-wrap items-baseline justify-end gap-x-1 leading-none">
+                <span className="text-[26px] font-bold tracking-tight text-ink">{pct(r)}</span>
+                <span className="text-[13px] font-medium whitespace-nowrap text-ink-3">
+                  · {totals.present}/{totals.total}
+                </span>
+              </p>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5">
-            <span className="text-right text-[12px] leading-snug font-semibold text-ink-2">
-              목장원
-              <br />
-              출석률
-            </span>
-            <Ring value={r ?? 0} size={64} stroke={7}>
-              <span className="tabular text-[15px] font-bold text-ink">{pct(r)}</span>
-            </Ring>
-          </div>
-        </div>
 
-        {/* [1부 12] [2부 5] ……… [미확인 3] */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Pill className="bg-present text-present-ink">
-            1부 <b className="font-bold">{totals.service1}</b>
-          </Pill>
-          <Pill className="bg-present2 text-present2-ink">
-            2부 <b className="font-bold">{totals.service2}</b>
-          </Pill>
-          {allChecked ? (
-            <Pill className="ml-auto bg-ok-soft text-ok">
-              <Icon name="check" size={14} strokeWidth={2.8} />
-              모두 확인
-            </Pill>
-          ) : (
-            totals.total > 0 && (
-              <Pill className="ml-auto bg-muted text-ink-2">
-                미확인 <b className="font-bold">{totals.unchecked}</b>
-              </Pill>
-            )
-          )}
+          <AttendBar counts={totals} className="h-2.5" />
+
+          {/* ● 1부 68  ● 2부 34  ● 결석 33  ● 미확인 59 (다 확인했으면 ✓ 모두 확인) */}
+          <ul className="tabular flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px] text-ink-2" aria-label="출석 내역">
+            <LegendItem dot={BAR_DOT.service1} label="1부" value={totals.service1} />
+            <LegendItem dot={BAR_DOT.service2} label="2부" value={totals.service2} />
+            <LegendItem dot={BAR_DOT.absent} label="결석" value={absent} />
+            {allChecked ? (
+              <li className="ml-auto inline-flex items-center gap-1 font-bold text-ok">
+                <Icon name="check" size={14} strokeWidth={2.8} />
+                모두 확인
+              </li>
+            ) : (
+              totals.total > 0 && <LegendItem dot={BAR_DOT.unchecked} label="미확인" value={totals.unchecked} />
+            )}
+          </ul>
         </div>
       </Card>
 
@@ -77,11 +77,12 @@ export function SummaryCard({ totals, onOpenNotes }: { totals: WeekTotals; onOpe
   )
 }
 
-function Pill({ className, children }: { className: string; children: ReactNode }) {
+function LegendItem({ dot, label, value }: { dot: string; label: string; value: number }) {
   return (
-    <span className={`tabular inline-flex h-[30px] items-center gap-1 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap ${className}`}>
-      {children}
-    </span>
+    <li className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+      {label} <b className="font-bold text-ink">{value}</b>
+    </li>
   )
 }
 
@@ -104,11 +105,11 @@ function PersonIcon({ kind }: { kind: PersonKind }) {
 
 const TILE: Record<NoteSection, { chip: string; icon: PersonKind }> = {
   newcomers: { chip: 'bg-accent-soft text-accent-soft-ink', icon: 'plus' },
-  visitors: { chip: 'bg-brand-soft text-brand', icon: 'one' },
+  visitors: { chip: 'bg-brand-soft text-brand-ink', icon: 'one' },
   barnabas: { chip: 'bg-present2-soft text-present2-ink', icon: 'pair' },
 }
 
-/** [아이콘 새신자 2명 +] — 누르면 새신자·방문·바나바 창이 그 칸 자리로 열린다 */
+/** [아이콘 새신자 2명 (+)] — 흰 종이 칩. 누르면 새신자·방문·바나바 창이 그 칸 자리로 열린다 */
 function NoteTile({
   section,
   label,
@@ -129,18 +130,22 @@ function NoteTile({
       type="button"
       onClick={() => onOpen(section)}
       aria-haspopup="dialog"
-      className="flex h-[60px] min-w-0 items-center gap-2 rounded-2xl bg-surface pr-2 pl-3 text-left shadow-[var(--shadow-card)] transition hover:bg-hover active:scale-[0.98] max-[359px]:pl-2.5 @min-[30rem]:gap-2.5 @min-[30rem]:pr-2.5"
+      className="flex min-h-[56px] min-w-0 items-center gap-2 rounded-[18px] bg-surface py-2 pr-2 pl-3 text-left shadow-[var(--shadow-card)] transition hover:bg-hover active:scale-[0.98] max-[359px]:pl-2.5 @min-[30rem]:gap-2.5 @min-[30rem]:pr-2.5"
     >
       {/* 세 칸이 좁을 때(휴대폰)는 숫자가 잘리지 않게 아이콘을 뺀다 */}
       <span className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl @min-[30rem]:flex ${t.chip}`}>
         <PersonIcon kind={t.icon} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate text-[12px] font-semibold text-ink-2">{label}</span>
-        <span className="tabular shrink-0 text-[17px] font-bold whitespace-nowrap text-ink">{count}명</span>
+        <span className="truncate text-[12px] font-semibold text-ink-3">{label}</span>
+        <span className="tabular shrink-0 text-[17px] font-bold whitespace-nowrap text-ink">
+          {count}
+          <span className="ml-px text-[13px] font-semibold text-ink-2">명</span>
+        </span>
         {sub && <span className="truncate text-[11px] font-medium text-ink-3">{sub}</span>}
       </span>
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+      {/* 그림처럼 연한 파랑 동그라미 + 파랑 더하기 */}
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
         <Icon name="plus" size={16} strokeWidth={2.6} />
       </span>
     </button>

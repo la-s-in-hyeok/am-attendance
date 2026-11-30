@@ -302,7 +302,7 @@ function CalendarView({
           type="button"
           onClick={() => onAdd(selectedDay)}
           aria-label="일정 추가"
-          className="kb-hide fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_18px_rgb(10_114_180/0.38)] transition hover:bg-brand-deep active:scale-95 md:right-8 md:bottom-8"
+          className="kb-hide fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(var(--nav-space)+0.75rem)] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-[0_6px_18px_rgb(42_118_173/0.38)] transition hover:bg-brand-deep active:scale-95 md:right-8 md:bottom-8"
         >
           <Icon name="plus" size={28} strokeWidth={2.4} />
         </button>,

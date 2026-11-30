@@ -84,7 +84,7 @@ export function OverviewPanel({
         <div className="flex items-center gap-2">
           <h2 className="text-[17px] leading-tight font-bold tracking-tight">{mLabel} 한눈에</h2>
           {isThisMonth && (
-            <span className="inline-flex h-[22px] items-center rounded-full bg-accent px-2 text-[12px] font-bold text-accent-ink">이번 달</span>
+            <span className="inline-flex h-[22px] items-center rounded-full bg-accent-soft px-2 text-[12px] font-bold text-accent-soft-ink">이번 달</span>
           )}
         </div>
         <p className="tabular text-[13px] text-ink-3">

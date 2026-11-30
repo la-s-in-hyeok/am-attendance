@@ -8,17 +8,20 @@ import { SummaryCard } from './SummaryCard'
 import { MemberSearch } from './MemberSearch'
 import { GroupCard, staffLine } from './GroupCard'
 import { WeekNoteSheet } from './WeekNoteSheet'
+import { EnvelopeIcon } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 import type { NoteSection } from './WeekNoteEditor'
 
 /** 목장에 들어갔다 나오면 보던 자리로 돌아오기 위한 스크롤 위치 */
 let returnScrollY: number | null = null
 
-/** 출석 탭 첫 화면: 주일 요약(새신자·방문 포함) + 이름 찾기 + 목장 칸 (휴대폰 한 화면에 들어가게) */
+/** 출석 탭 첫 화면: 주일 요약(새신자·방문 포함) + 이름 찾기 + 목장 목록 (메일함 목록처럼, 휴대폰 한 화면에 들어가게) */
 export function AttendOverview() {
   const { date, week, totals } = useWeek()
   const openGroup = useStore((s) => s.openGroup)
   const setTab = useStore((s) => s.setTab)
   const groupDays = useStore((s) => s.groupDays)
+  const myGroupId = useMyGroupId()
   /** 새신자·방문 창 (어느 칸을 눌러 열었는지) */
   const [notes, setNotes] = useState<NoteSection | null>(null)
 
@@ -83,23 +86,45 @@ export function AttendOverview() {
 
             <MemberSearch week={week} date={date} />
 
-            <section>
-              <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5 pt-0.5">
-                <h2 className="text-[16px] font-bold">목장</h2>
-                <span className="tabular inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-ink-2">
-                  {allDone && <Icon name="check" size={14} strokeWidth={2.8} className="text-ok" />}
-                  완료 <b className="font-bold text-ok">{doneCount}</b> / {countable.length}
-                </span>
-              </div>
-              {/* 번호판처럼: 휴대폰 3칸(아주 좁으면 2칸), 목록 폭이 넓어지면 4·5칸 */}
-              <div className="@container">
-                <div className="grid grid-cols-2 gap-2 @min-[19rem]:grid-cols-3 @md:grid-cols-4 @2xl:grid-cols-5 md:gap-3">
-                  {cards.map(({ gw, staff, dayState }) => (
-                    <GroupCard key={gw.group.id} group={gw.group} summary={gw.summary} staff={staff} dayState={dayState} onOpen={open} />
-                  ))}
+            {/* 목장 (메일함 목록처럼 카드 하나에 두 줄씩): 완료 4/10 + 작은 진행 막대 */}
+            <Card className="px-2 pt-3 pb-2 md:px-3">
+              <section aria-labelledby="attend-groups-title">
+                <div className="mb-1.5 flex min-h-9 items-center justify-between gap-2 px-2">
+                  <h2 id="attend-groups-title" className="flex items-center gap-2 text-[16px] font-bold">
+                    <EnvelopeIcon size={22} className="shrink-0 text-[#cbbca5]" />
+                    목장
+                  </h2>
+                  <span className="tabular inline-flex shrink-0 items-center gap-2 text-[13px] font-medium text-ink-2">
+                    <span className="inline-flex items-center gap-1">
+                      {allDone && <Icon name="check" size={14} strokeWidth={2.8} className="text-ok" />}
+                      완료 <b className="font-bold text-ok">{doneCount}</b> / {countable.length}
+                    </span>
+                    <span className="h-1.5 w-12 overflow-hidden rounded-full bg-track" aria-hidden="true">
+                      <span
+                        className="block h-full rounded-full bg-ok-icon transition-all"
+                        style={{ width: countable.length > 0 ? `${(doneCount / countable.length) * 100}%` : '0%' }}
+                      />
+                    </span>
+                  </span>
                 </div>
-              </div>
-            </section>
+                {/* 휴대폰 2줄, 목록 폭이 넓어지면 3·4줄 */}
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-x-1.5 gap-y-1 @2xl:grid-cols-3 @4xl:grid-cols-4">
+                    {cards.map(({ gw, staff, dayState }) => (
+                      <GroupCard
+                        key={gw.group.id}
+                        group={gw.group}
+                        summary={gw.summary}
+                        staff={staff}
+                        dayState={dayState}
+                        mine={gw.group.id === myGroupId}
+                        onOpen={open}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </section>
+            </Card>
           </>
         )}
       </div>

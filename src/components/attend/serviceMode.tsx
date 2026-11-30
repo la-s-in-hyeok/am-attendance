@@ -14,8 +14,8 @@ export const useServiceMode = create<{ service: Service; setService: (s: Service
 const DOT: Record<Service, string> = { 1: 'bg-present', 2: 'bg-present2' }
 /** 고른 쪽은 그 예배 색(1부 노랑·2부 민트)으로 꽉 채운다. 이름을 누르면 이 색으로 칠해지니까 */
 const ACTIVE: Record<Service, string> = {
-  1: 'bg-present text-ink shadow-[0_2px_6px_rgb(16_42_67/0.14)]',
-  2: 'bg-present2 text-ink shadow-[0_2px_6px_rgb(16_42_67/0.14)]',
+  1: 'bg-present text-ink shadow-[0_2px_6px_rgb(70_52_24/0.14)]',
+  2: 'bg-present2 text-ink shadow-[0_2px_6px_rgb(70_52_24/0.14)]',
 }
 
 /** [● 1부 예배 | ● 2부 예배] — 이름을 누르면 고른 예배 색으로 칠해진다 */

@@ -29,9 +29,9 @@ export function ReportSectionTabs() {
 }
 
 /**
- * 큰 탭 안의 안쪽 탭. 파란 띠(PageHeader 의 nav) 맨 위에 칸(상자)을 나란히 그린다.
+ * 큰 탭 안의 안쪽 탭. 연한 파랑 띠(PageHeader 의 nav) 맨 위에 칸(상자)을 나란히 그린다.
  * 칸마다 따로 상자가 있어서 탭끼리 또렷이 나뉘어 보이고, 같은 너비로 남는 폭을 나눠 가진다.
- * 고른 칸은 흰 상자에 파란 굵은 글자, 나머지는 옅은 흰 상자에 흰 글자.
+ * 고른 칸은 흰 종이 상자에 진한 파랑 굵은 글자, 나머지는 반투명 상자에 조금 옅은 파랑 글자 (4.5:1 이상).
  * 누르면 아래 탭과 같은 길(goTab)로 옮겨 간다
  */
 function SectionTabs({ items, label }: { items: { id: Tab; label: string }[]; label: string }) {
@@ -70,10 +70,11 @@ function SectionTabs({ items, label }: { items: { id: Tab; label: string }[]; la
             aria-selected={on}
             tabIndex={on ? 0 : -1}
             onClick={() => goTab(t.id)}
-            className={`h-11 min-w-0 flex-1 rounded-xl px-1 text-[16px] leading-none tracking-tight whitespace-nowrap transition-colors focus-visible:outline-white focus-visible:outline-offset-2 max-[400px]:text-[15px] max-[359px]:text-[13px] md:text-[17px] ${
+            className={`h-11 min-w-0 flex-1 rounded-[14px] px-1 text-[16px] leading-none tracking-tight whitespace-nowrap transition-colors focus-visible:outline-brand-ink focus-visible:outline-offset-2 max-[400px]:text-[15px] max-[359px]:text-[13px] md:text-[17px] ${
               on
-                ? 'bg-white font-bold text-brand shadow-[0_2px_8px_rgb(6_40_66/0.22)]'
-                : 'bg-white/[0.13] font-semibold text-white/85 hover:bg-white/20 hover:text-white active:bg-white/25'
+                ? 'bg-surface font-bold text-brand-ink shadow-[0_2px_8px_rgb(31_95_140/0.16)]'
+                : // 글자는 /90 까지만 옅게 (/80 이면 반투명 칸 위에서 4.0:1 로 4.5:1 에 못 미쳐요)
+                  'bg-surface/45 font-semibold text-brand-ink/90 hover:bg-surface/70 hover:text-brand-ink active:bg-surface/80'
             }`}
           >
             {t.label}

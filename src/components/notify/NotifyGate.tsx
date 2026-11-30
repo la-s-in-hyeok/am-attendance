@@ -15,6 +15,7 @@ import {
   type NotifyStatus,
 } from '../../lib/push'
 import { Button } from '../ui'
+import { BellLetter } from './Envelope'
 
 /**
  * 알림을 켜야만 앱을 쓸 수 있게 막는 화면.
@@ -232,7 +233,7 @@ export function GateScreen({ status, onChanged }: { status: NotifyStatus; onChan
         {chromeHref && (
           <a
             href={chromeHref}
-            className="flex h-14 w-full items-center justify-center rounded-2xl bg-brand text-[17px] font-semibold text-white shadow-[0_4px_12px_rgb(10_114_180/0.25)] transition hover:bg-brand-deep active:bg-brand-deep"
+            className="flex h-14 w-full items-center justify-center rounded-2xl bg-brand text-[17px] font-semibold text-white shadow-[0_4px_12px_rgb(42_118_173/0.25)] transition hover:bg-brand-deep active:bg-brand-deep"
           >
             {/* 카톡은 휴대폰의 기본 브라우저(갤럭시는 대개 삼성 인터넷)로 열어요 */}
             {kakao ? '다른 브라우저로 열기' : '크롬으로 열기'}
@@ -274,6 +275,8 @@ export function GateScreen({ status, onChanged }: { status: NotifyStatus; onChan
       <div className="flex w-full max-w-md flex-1 flex-col justify-center gap-6 py-10">
         <img src="./logo-full.png" alt="AM청년회" width={124} height={44} className="h-11 w-auto self-start" />
         <div className="space-y-3">
+          {/* 편지 봉투에 알림 종 딱지: 목장 소식이 편지처럼 날아와요 */}
+          <BellLetter className="mb-2" />
           <h1 className="text-[26px] leading-snug font-extrabold tracking-tight">{title}</h1>
           <div className="space-y-4 text-[16px] leading-relaxed text-ink-2">{body}</div>
         </div>

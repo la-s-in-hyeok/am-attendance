@@ -3,6 +3,7 @@ import { useStore } from '../../store'
 import type { Group, Member } from '../../lib/types'
 import { sortGroups } from '../../lib/compute'
 import { Button, Sheet } from '../ui'
+import { GroupAvatar } from '../mail'
 import { Callout, Collapsible, GroupPicker, SectionTitle } from './parts'
 import { labelDay, restoreGapNote } from './lib'
 import { useGroupMap, useRosterSplit } from './useManage'
@@ -116,6 +117,7 @@ export function RemovedSection() {
             </p>
             {archived.map((g) => (
               <div key={g.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
+                <GroupAvatar groupId={g.id} name={g.name} size={34} mine={false} className="opacity-70" />
                 <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{g.name}</span>
                 <Button variant="secondary" icon="undo" className="shrink-0" disabled={busyId === g.id} onClick={() => void revive(g)}>
                   되살리기

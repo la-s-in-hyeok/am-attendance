@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { useActiveGroups } from '../../hooks'
 import { compareMembers } from '../../lib/compute'
+import { useMyGroupId } from '../../lib/myGroup'
 import { Button, Card, Empty, Icon, type IconName } from '../ui'
-import { Initial, ListCard, RoleTag, SectionTitle } from './parts'
+import { GroupAvatar, MineStamp } from '../mail'
+import { ListCard, RoleTag, SectionTitle } from './parts'
 import { normName } from './lib'
 import { useGroupInfo, useGroupMap, useRosterSplit } from './useManage'
 
@@ -20,6 +22,7 @@ export function GroupsSection({
   const groups = useActiveGroups()
   const info = useGroupInfo()
   const reorderGroups = useStore((s) => s.reorderGroups)
+  const myId = useMyGroupId()
   const [reorder, setReorder] = useState(false)
   const [q, setQ] = useState('')
 
@@ -45,7 +48,7 @@ export function GroupsSection({
                 setQ('')
               }}
               className={`h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold transition md:h-9 ${
-                reorder ? 'bg-brand text-white shadow-[0_2px_6px_rgb(10_114_180/0.28)]' : 'text-brand-ink hover:bg-brand-soft active:bg-brand-soft'
+                reorder ? 'bg-brand text-white shadow-[0_2px_6px_rgb(42_118_173/0.28)]' : 'text-brand-ink hover:bg-brand-soft active:bg-brand-soft'
               }`}
             >
               {reorder ? '완료' : '순서 바꾸기'}
@@ -80,16 +83,25 @@ export function GroupsSection({
                   <OrderButton icon="down" label={`${g.name} 아래로`} disabled={i === groups.length - 1} onClick={() => move(i, 1)} />
                 </div>
               )
+            // 주소록처럼: 목장 동그라미(내 목장은 우표) · 이름 · 목자/총무 · 인원
+            const mine = g.id === myId
             return (
               <button
                 key={g.id}
                 type="button"
                 onClick={() => onOpen(g.id)}
-                className="flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left transition hover:bg-hover active:bg-muted"
+                className={`flex min-h-[68px] w-full items-center gap-3.5 px-4 py-2.5 text-left transition active:bg-muted ${
+                  mine ? 'bg-brand-soft/40 hover:bg-brand-soft/60' : 'hover:bg-hover'
+                }`}
               >
-                <Initial text={g.name} />
+                <span className="flex w-12 shrink-0 justify-center" aria-hidden="true">
+                  <GroupAvatar groupId={g.id} name={g.name} size={42} className={mine ? 'rotate-3' : ''} />
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-bold">{g.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[16px] font-bold">{g.name}</span>
+                    {mine && <MineStamp />}
+                  </span>
                   <span className="mt-0.5 block truncate text-[13px] text-ink-3">
                     {gi?.leader ? `목자 ${gi.leader}` : '목자 미정'}
                     {gi?.manager ? ` · 총무 ${gi.manager}` : ''}
@@ -183,7 +195,12 @@ function MemberSearch({ q, setQ, onPick }: { q: string; setQ: (v: string) => voi
                   <span className="truncate text-[16px] font-semibold">{m.name}</span>
                   <RoleTag role={m.role} />
                 </span>
-                <span className="shrink-0 text-[13px] font-medium text-ink-3">{groupMap.get(m.groupId)?.name ?? '?'} 목장</span>
+                <span className="flex max-w-[45%] shrink-0 items-center gap-1.5 text-[13px] font-medium text-ink-3">
+                  <span className="flex w-6 shrink-0 justify-center" aria-hidden="true">
+                    <GroupAvatar groupId={m.groupId} name={groupMap.get(m.groupId)?.name ?? '?'} size={20} />
+                  </span>
+                  <span className="truncate">{groupMap.get(m.groupId)?.name ?? '?'} 목장</span>
+                </span>
                 <Icon name="more" size={20} className="shrink-0 text-ink-3" />
               </button>
             ))}

@@ -1,8 +1,8 @@
 @import 'tailwindcss';
 
 /*
- * 디자인 토큰 (시안 B · AM 브랜드 컬러)
- * - 대표색 = 로고의 파랑, 강조 = 로고의 주황 (조금만)
+ * 디자인 토큰 (메일함 디자인 · 2026-11-30)
+ * - 크림 바탕(편지지) + 연한 파랑 머리띠, 대표색 = 파랑(버튼·고른 것), 강조 = 주황(조금만)
  * - 1부 출석 = 노랑, 2부 출석 = 민트 (엑셀 출석부와 같은 색)
  * - 타지 = 남보라, 연락두절 = 회색, 기타 = 보라
  * - 완료 = 초록, 미완료 = 빨강 (글자·아이콘도 함께 써서 색만으로 구분하지 않게)
@@ -11,24 +11,29 @@
   --font-sans: 'IBM Plex Sans KR', -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR',
     'Malgun Gothic', sans-serif;
 
-  --color-bg: #f3f6f9;
-  --color-surface: #ffffff;
-  --color-ink: #14212e;
-  --color-ink-2: #3a4754;
-  --color-ink-3: #5f6b78;
-  --color-line: #dce3ea;
+  /* 편지지 크림 바탕, 카드는 조금 더 흰 종이 */
+  --color-bg: #faf6ef;
+  --color-surface: #fffdf9;
+  --color-ink: #1d1a16;
+  --color-ink-2: #4a443c;
+  --color-ink-3: #6b645a;
+  --color-line: #ebe4d8;
 
-  /* 로고 파랑: 위쪽 띠, 고른 것, 주요 버튼 (흰 글씨와 4.5:1 이상) */
-  --color-brand: #0a72b4;
-  --color-brand-deep: #085d93;
-  --color-brand-soft: #e1eef8;
-  --color-brand-ink: #0a5c91;
+  /* 위쪽 머리띠 (연한 파랑). 띠 안의 글씨는 brand-ink */
+  --color-band: #e4eef6;
+  --color-band-line: #d3e2ee;
 
-  /* 로고 주황: '이번 주' 같은 작은 표시에만 */
+  /* 파랑: 주요 버튼·고른 것 (흰 글씨와 4.5:1 이상) */
+  --color-brand: #2a76ad;
+  --color-brand-deep: #1f5f8c;
+  --color-brand-soft: #e4eef6;
+  --color-brand-ink: #1f5f8c;
+
+  /* 주황: '이번 주' 같은 작은 표시에만 */
   --color-accent: #f59331;
   --color-accent-ink: #2e1700;
-  --color-accent-soft: #fff0e0;
-  --color-accent-soft-ink: #a84f00;
+  --color-accent-soft: #fde7d2;
+  --color-accent-soft-ink: #9a4700;
 
   --color-present: #ffd84d;
   --color-present-soft: #fff4c2;
@@ -52,21 +57,21 @@
   --color-other-ink: #6a3db0;
 
   --color-danger: #b01f28;
-  --color-danger-soft: #fff5f5;
+  --color-danger-soft: #fff3ef;
   --color-danger-line: #f0b9bc;
   --color-ok: #146e40;
-  --color-ok-icon: #1a8a50;
-  --color-ok-soft: #eaf6ef;
+  --color-ok-icon: #2f8a52;
+  --color-ok-soft: #ebf6ee;
   --color-ok-line: #9ad3b2;
 
-  /* 차분한 회색 바탕 (칩·막대 바닥·눌림) */
-  --color-muted: #eef2f6;
-  --color-track: #e3e9ef;
-  --color-hover: #f5f8fb;
+  /* 차분한 베이지 바탕 (칩·막대 바닥·눌림) — 편지 봉투 색 */
+  --color-muted: #f3ede3;
+  --color-track: #ebe4d8;
+  --color-hover: #f7f2ea;
 
-  --radius-card: 20px;
-  --shadow-card: 0 2px 12px rgb(16 42 67 / 0.07);
-  --shadow-pop: 0 10px 40px rgb(16 42 67 / 0.2);
+  --radius-card: 22px;
+  --shadow-card: 0 1px 2px rgb(70 52 24 / 0.04), 0 4px 16px rgb(70 52 24 / 0.06);
+  --shadow-pop: 0 10px 40px rgb(52 40 20 / 0.18);
 }
 
 html,
@@ -163,6 +168,15 @@ select {
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * 휴대폰 아래 탭(떠 있는 둥근 막대)이 화면 아래에서 차지하는 높이.
+ * 막대 62px + 화면 끝과의 틈(홈 막대가 있는 아이폰은 그만큼, 없으면 10px).
+ * 아래에 붙는 버튼 막대·떠 있는 + 단추·알림 쪽지가 이 위에 놓여요
+ */
+:root {
+  --nav-space: calc(62px + max(10px, env(safe-area-inset-bottom)));
 }
 
 .safe-top {
@@ -350,5 +364,39 @@ html {
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+}
+
+/*
+ * 우표 조각은 components 층에 둬요: 쓰는 쪽에서 bg-*·p-* 같은 유틸리티를 주면 그것이 이기게.
+ */
+@layer components {
+  /*
+   * 우표 (메일함 디자인의 '내 목장').
+   * 가장자리에 톱니 구멍을 뚫어요: 가운데 네모(구멍 없는 곳) + 가장자리에 8px 마다 작은 구멍.
+   * 크기를 8의 배수로 두면 네 모서리까지 구멍이 고르게 나와요 (GroupAvatar 가 맞춰요)
+   */
+  .stamp-edge {
+    padding: 3px;
+    -webkit-mask:
+      linear-gradient(#000 0 0) center / calc(100% - 5px) calc(100% - 5px) no-repeat,
+      radial-gradient(circle at center, #0000 2.1px, #000 2.6px) -4px -4px / 8px 8px round;
+    mask:
+      linear-gradient(#000 0 0) center / calc(100% - 5px) calc(100% - 5px) no-repeat,
+      radial-gradient(circle at center, #0000 2.1px, #000 2.6px) -4px -4px / 8px 8px round;
+  }
+  /* 구멍 뚫린 모양을 따라 그림자 (box-shadow 는 잘려서 filter 로) */
+  .stamp-shadow {
+    filter: drop-shadow(0 1px 1.5px rgb(70 52 24 / 0.28));
+  }
+  /* '내 목장' 작은 우표 딱지: 연한 파랑 종이에 잔 톱니 */
+  .stamp-chip {
+    background: var(--color-brand-soft);
+    -webkit-mask:
+      linear-gradient(#000 0 0) center / calc(100% - 4px) calc(100% - 4px) no-repeat,
+      radial-gradient(circle at center, #0000 1.5px, #000 1.9px) -3px -3px / 6px 6px round;
+    mask:
+      linear-gradient(#000 0 0) center / calc(100% - 4px) calc(100% - 4px) no-repeat,
+      radial-gradient(circle at center, #0000 1.5px, #000 1.9px) -3px -3px / 6px 6px round;
   }
 }

@@ -5,6 +5,8 @@ import { labelDot } from '../../lib/dates'
 import { Card, Icon, STATUS_STYLE } from '../ui'
 import { CARE_MIN_STREAK, type CareItem } from './statsCompute'
 import { GRID_LIST } from './parts'
+import { MineStamp } from '../mail'
+import { useMyGroupId } from '../../lib/myGroup'
 
 // 휴대폰 한 화면에 들어오도록 처음에는 몇 명만 (넓은 PC 화면은 두 줄씩이라 짝수로)
 const PAGE = 6
@@ -20,6 +22,7 @@ export function CareList({
   onOpen: (m: Member) => void
 }) {
   const [showAll, setShowAll] = useState(false)
+  const myGroupId = useMyGroupId()
   const groupName = new Map(groups.map((g) => [g.id, g.name]))
 
   if (items.length === 0)
@@ -54,9 +57,12 @@ export function CareList({
                   <span className="mt-0.5 text-[11px] leading-none font-bold">주째</span>
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-[15px] font-bold">{it.member.name}</span>
+                  {/* 내 목장 딱지가 붙으면 좁은 휴대폰에서 이름이 잘리지 않게 딱지를 다음 줄로 */}
+                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span className="min-w-0 truncate text-[15px] font-bold">{it.member.name}</span>
                     <span className="shrink-0 text-[13px] text-ink-3">{groupName.get(it.member.groupId) ?? ''}</span>
+                    {/* 내 목장 사람은 우표 딱지 */}
+                    {it.member.groupId === myGroupId && <MineStamp />}
                   </span>
                   <span className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] leading-5">
                     <span className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[12px] font-bold ${st.soft} ${st.ink}`}>

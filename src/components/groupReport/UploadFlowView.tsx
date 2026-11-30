@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, Icon } from '../ui'
 import type { Converted, FlowState } from './useUploadFlow'
 import { PreviewStrip, PreviewViewer, usePreviewUrls } from './PagePreviews'
@@ -7,11 +7,11 @@ import { PreviewStrip, PreviewViewer, usePreviewUrls } from './PagePreviews'
  * 보고서 올리는 흐름 화면 (바꾸는 중 · 오류 · 미리 보기 · 올리는 중). 목장보고서·팀별보고서가 같이 써요
  */
 
-export function ClosedNote() {
+export function ClosedNote({ children = '마감돼서 더 올릴 수 없어요.' }: { children?: ReactNode }) {
   return (
     <div className="flex items-start gap-2.5 rounded-2xl bg-muted p-4 text-[15px] leading-relaxed text-ink-2" role="note">
       <Icon name="lock" size={18} className="mt-0.5 shrink-0 text-ink-3" />
-      마감돼서 더 올릴 수 없어요.
+      <span>{children}</span>
     </div>
   )
 }
@@ -19,6 +19,7 @@ export function ClosedNote() {
 export function FlowView({
   state,
   closed,
+  closedText,
   submitLabel = '이대로 제출',
   onSubmit,
   onRepick,
@@ -27,6 +28,8 @@ export function FlowView({
 }: {
   state: Exclude<FlowState, { step: 'idle' }>
   closed: boolean
+  /** 더 올릴 수 없을 때 보여 줄 글 (없으면 '마감돼서 더 올릴 수 없어요.') */
+  closedText?: string
   /** 미리 보기의 올리기 단추 글 */
   submitLabel?: string
   onSubmit: () => void
@@ -49,7 +52,7 @@ export function FlowView({
   if (state.step === 'closed' || (closed && state.step === 'preview')) {
     return (
       <>
-        <ClosedNote />
+        <ClosedNote>{closedText}</ClosedNote>
         <Button variant="secondary" className="mt-4 w-full" onClick={onClose}>
           닫기
         </Button>

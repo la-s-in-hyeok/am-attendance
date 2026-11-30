@@ -1715,8 +1715,12 @@ $$;
 --    Storage 의 '목록 보기'(list)에는 어떤 허락표도 통하지 않아서, 허락표가 살아 있는 동안에도
 --    남이 목록으로 파일 이름을 알아내 받아 갈 수 없어요. (Storage 가 알려 주는 storage.operation 으로 구분해요)
 --  · 마감된 주는 올리기·지우기를 막아요 → {"error": "closed"}
---  · 1년(371일) 지난 주의 보고서는 마감할 때 목록에서 빼고, 앱이 그 파일을 지우게 해요.
+--  · 2주(14일) 지난 주의 보고서 파일은 지워요. '냈다'는 기록(주일·목장·낸 시각)만 report_tally 에 남겨서
+--    1년 제출 현황·순위는 그대로 봐요. 마감할 때와 누가 보고서를 낼 때 정리하고, 앱이 그 파일을 지워요.
 --    (Supabase 는 SQL 로 storage.objects 를 바로 지우는 것을 막아서, 앱이 Storage API 로 지워요)
+--  · 보관함은 Supabase 무료 요금제의 1GB 안에서 써요. 700MB(기준치)가 넘으면 앱이 알리고,
+--    900MB 가 되면 새로 올리기를 막아요 (am__storage_json). 그때는 보고서 담당이 관리 탭에서
+--    팀별보고서를 내려받아 따로 저장하고 서버에서 지워요 (am_team_purge).
 --  · 마감·올리기·지우기는 같은 주일끼리 하나씩 처리해요(잠금). 마감한 뒤에 도착한 올리기는 'closed' 가 돼요.
 --
 --  낸 보고서는 낸 사람만 열어 볼 수 있어요 (서버가 막아요. 화면에서 숨기기만 하는 게 아니에요)
@@ -1776,9 +1780,9 @@ create table if not exists public.file_tickets (
 );
 create index if not exists file_tickets_expires_idx on public.file_tickets (expires_at);
 
--- 1년 지나 목록(report_files)에서 정리한 보고서의 '냈다'는 기록 (목장보고서 1년 제출 현황·순위용)
---  마감할 때 1년(371일) 지난 보고서를 지우면서 주일·목장·낸 시각만 여기로 옮겨요. 파일·이름은 남기지 않아요.
---  (그래서 지난해 순위도 그대로 볼 수 있어요. 목장을 지워도 기록은 남아요)
+-- 2주 지나 목록(report_files)에서 정리한 보고서의 '냈다'는 기록 (목장보고서 제출 현황·1년 순위용)
+--  2주(14일) 지난 보고서 파일을 지우면서 주일·목장·낸 시각만 여기로 옮겨요. 파일·이름은 남기지 않아요.
+--  (그래서 지난 주를 열어도 낸 목장은 '제출'로 보이고, 지난해 순위도 그대로 볼 수 있어요. 목장을 지워도 기록은 남아요)
 create table if not exists public.report_tally (
   date        date not null,
   group_id    uuid not null,
@@ -1802,12 +1806,27 @@ create table if not exists public.team_files (
 );
 create index if not exists team_files_team_idx on public.team_files (team, uploaded_at desc);
 
+-- 팀별보고서를 내려받아 따로 저장하고 서버에서 지운 기록 (보관함이 차기 전에 보고서 담당이 해요)
+--  파일·이름은 남기지 않고, 몇 개를 언제 지웠는지만 남겨요 (팀 화면에 '따로 저장해 두었어요' 안내용)
+--  teams: 팀 열쇠 → 지운 개수 (예: {"worship": 12, "media": 3})
+create table if not exists public.team_archives (
+  id          uuid primary key default gen_random_uuid(),
+  archived_at timestamptz not null default now(),
+  file_count  integer not null default 0,
+  total_bytes bigint not null default 0,
+  first_at    timestamptz,
+  last_at     timestamptz,
+  teams       jsonb not null default '{}'::jsonb
+);
+
 alter table public.report_files enable row level security;
 alter table public.report_weeks enable row level security;
 alter table public.file_tickets enable row level security;
 alter table public.report_tally enable row level security;
 alter table public.team_files enable row level security;
-revoke all on table public.report_files, public.report_weeks, public.file_tickets, public.report_tally, public.team_files
+alter table public.team_archives enable row level security;
+revoke all on table public.report_files, public.report_weeks, public.file_tickets, public.report_tally, public.team_files,
+  public.team_archives
   from public, anon, authenticated;
 
 -- 보관함 규칙이 부르는 확인: 이 경로에 이 종류의 유효한 허락표가 있는지 (예/아니요만 알려 줘요)
@@ -1884,6 +1903,151 @@ set search_path = public, extensions
 as $$
   select to_regclass('storage.objects') is not null
      and exists (select 1 from pg_roles r where r.rolname = current_user and (r.rolsuper or r.rolbypassrls));
+$$;
+
+-- 목장보고서 파일을 두는 기간: 이 날짜보다 앞선 주일(2주 = 14일 지난 주)의 파일은 지우고 기록만 남겨요.
+--  그 주에는 더 올리거나 지울 수도 없어요. 주일 날짜가 한국 날짜라서 한국 시간의 오늘로 세요
+--  (서버 시간대는 UTC). 앱 src/backend/local.ts 의 REPORT_KEEP_DAYS 와 같게.
+create or replace function public.am__report_cutoff()
+returns date
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select (now() at time zone 'Asia/Seoul')::date - 14;
+$$;
+
+-- 이 프로젝트의 보관함에 든 파일 크기의 합 (바이트). 무료 1GB 한도에는 모든 버킷이 들어가서 am-reports 만이 아니라 다 세요.
+--  (같은 조직의 다른 프로젝트가 쓰는 양은 여기서 알 수 없어요. Supabase 대시보드 Organization → Usage 에서 봐요)
+--  Storage 목록을 볼 수 없는 서버면 목록 표(report_files·team_files)의 크기 합으로 어림해요
+create or replace function public.am__storage_used()
+returns bigint
+language plpgsql
+stable
+set search_path = public, extensions
+as $$
+declare
+  v bigint;
+begin
+  begin
+    if public.am__can_see_storage() then
+      select coalesce(sum(case when o.metadata ->> 'size' ~ '^[0-9]{1,15}$' then (o.metadata ->> 'size')::bigint else 0 end), 0)
+        into v
+        from storage.objects o;
+      return v;
+    end if;
+  exception when others then
+    null;
+  end;
+  return coalesce((select sum(f.size_bytes)::bigint from public.report_files f), 0)
+       + coalesce((select sum(t.size_bytes)::bigint from public.team_files t), 0);
+end;
+$$;
+
+-- 보관함 사용량과 한도 (바이트) → {"usedBytes", "warnBytes", "fullBytes", "reportFullBytes", "totalBytes"}
+--  · Supabase 무료 요금제의 보관함은 조직(RILA) 전체에 1GB 예요. 넘기면 출석부까지 앱 전체가 막힐 수 있어요.
+--    1GB 를 1,000,000,000 바이트로 잡아요 (1024 로 세는 것보다 작아서 어느 쪽이든 안전해요). MB 도 1,000,000 바이트.
+--    가장 높은 막는 선(950MB)과 1GB 사이에 파일 하나 최대 크기(45MB)보다 큰 여유를 둬요.
+--  · warnBytes(기준치 700MB): 넘으면 앱이 '따로 저장하고 비워 주세요'라고 알려요
+--  · fullBytes(900MB): 넘으면 팀별보고서 새로 올리기를 막아요 (am_team_begin → {"error": "storage_full"})
+--  · reportFullBytes(950MB): 넘으면 목장보고서도 막아요 (am_report_begin). 목장보고서는 작고 2주 뒤 저절로 지워져서
+--    팀별보고서를 막은 뒤에도 몇 주는 낼 수 있게 더 높게 둬요
+--  한도를 바꾸려면 여기와 앱(src/lib/storage.ts)을 같이 고쳐요.
+create or replace function public.am__storage_json()
+returns jsonb
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select jsonb_build_object(
+    'usedBytes',       public.am__storage_used(),
+    'warnBytes',       700000000::bigint,
+    'fullBytes',       900000000::bigint,
+    'reportFullBytes', 950000000::bigint,
+    'totalBytes',      1000000000::bigint
+  );
+$$;
+
+-- 보관함이 다 차서 새로 올리기를 막아야 하는지. p_kind: 'team' = 팀별보고서(900MB), 'report' = 목장보고서(950MB)
+drop function if exists public.am__storage_full();
+create or replace function public.am__storage_full(p_kind text)
+returns boolean
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select (x.j ->> 'usedBytes')::bigint
+         >= (x.j ->> case when p_kind = 'report' then 'reportFullBytes' else 'fullBytes' end)::bigint
+  from (select public.am__storage_json() as j) x;
+$$;
+
+-- 보관함 정리: 지울 파일 경로들을 찾아요 (부르는 쪽이 지우기 허락표를 주고, 앱이 지워요)
+--  · 2주 지난 주의 목장보고서 (오래된 것부터 p_limit 개까지): 목록에서 빼고, '냈다'는 기록은 report_tally 에 남겨요
+--  · 어느 목록에도 없는 하루 넘은 파일 (올리다 끊긴 것, 지우다 끊긴 것 등. p_limit 개까지)
+--  마감할 때(am_report_close), 목장보고서를 낼 때(am_report_commit), 팀별보고서를 비울 때(am_team_purge) 불러요.
+--  그래서 담당이 마감을 안 해도 매주 정리되고, 보관함이 다 차 올리기가 막힌 동안에도 비우기·마감 때 정리돼요.
+--  p_skip: 돌려주지 않을 경로 (부르는 쪽이 따로 지우는 경로)
+drop function if exists public.am__report_sweep(integer);
+create or replace function public.am__report_sweep(p_limit integer, p_skip text[] default null)
+returns text[]
+language plpgsql
+volatile
+set search_path = public, extensions
+as $$
+declare
+  v_prune   text[];
+  v_orphans text[];
+  v_out     text[];
+  -- null 이 섞이면 '<> all' 이 모두 거짓이 돼서 빼 둬요
+  v_skip    text[] := coalesce(array_remove(p_skip, null), '{}'::text[]);
+begin
+  with old as (
+    select f.date, f.group_id
+    from public.report_files f
+    where f.date < public.am__report_cutoff()
+    order by f.date
+    limit p_limit
+  ), del as (
+    delete from public.report_files f
+    using old
+    where f.date = old.date and f.group_id = old.group_id
+    returning f.date, f.group_id, f.uploaded_at, f.path
+  ), kept as (
+    insert into public.report_tally (date, group_id, uploaded_at)
+    select del.date, del.group_id, del.uploaded_at from del
+    on conflict (date, group_id) do nothing
+  )
+  select array_agg(del.path) into v_prune from del;
+
+  -- 목록에 없는 파일 찾기 (Storage 목록을 볼 수 없는 서버면 건너뛰어요)
+  begin
+    if public.am__can_see_storage() then
+      select array_agg(x.name) into v_orphans
+      from (
+        select o.name
+        from storage.objects o
+        where o.bucket_id = 'am-reports'
+          and o.created_at < now() - interval '1 day'
+          -- 이 앱이 만드는 경로(목장 'reports/…', 팀 'teams/…')만 봐요
+          and (o.name like 'reports/%' or o.name like 'teams/%')
+          and not exists (select 1 from public.report_files f where f.path = o.name)
+          -- 팀별보고서 파일도 같은 보관함에 있어요 (목록에 있는 것은 절대 지우지 않아요)
+          and not exists (select 1 from public.team_files t where t.path = o.name)
+          -- 방금 위에서 뺀 것·부르는 쪽이 따로 지우는 것은 빼요 (정리 몫을 진짜 남은 파일에 쓰게)
+          and o.name <> all (coalesce(v_prune, '{}'::text[]) || v_skip)
+        order by o.created_at
+        limit p_limit
+      ) x;
+    end if;
+  exception when others then
+    v_orphans := null;
+  end;
+
+  select coalesce(array_agg(distinct u.p), '{}'::text[]) into v_out
+  from unnest(coalesce(v_prune, '{}'::text[]) || coalesce(v_orphans, '{}'::text[])) as u(p)
+  where u.p is not null and u.p <> all (v_skip);
+  return v_out;
+end;
 $$;
 
 -- 예전 버전의 보고서 함수들 (낸 사람 확인·담당 비밀번호가 없던 것). 남아 있으면 우회로가 되니 지워요
@@ -2063,6 +2227,11 @@ $$;
 revoke all on function public.am__ticket_give(text[], text, integer)  from public, anon, authenticated;
 revoke all on function public.am__tickets_gc()                         from public, anon, authenticated;
 revoke all on function public.am__can_see_storage()                    from public, anon, authenticated;
+revoke all on function public.am__report_cutoff()                      from public, anon, authenticated;
+revoke all on function public.am__storage_used()                       from public, anon, authenticated;
+revoke all on function public.am__storage_json()                       from public, anon, authenticated;
+revoke all on function public.am__storage_full(text)                   from public, anon, authenticated;
+revoke all on function public.am__report_sweep(integer, text[])        from public, anon, authenticated;
 revoke all on function public.am__report_json(public.report_files, boolean) from public, anon, authenticated;
 revoke all on function public.am__owner_hash(text)                     from public, anon, authenticated;
 revoke all on function public.am__owner_hashes(text[])                 from public, anon, authenticated;
@@ -2133,7 +2302,10 @@ $$;
 -- 그 주일의 마감 여부와 낸 보고서 (목장 순서대로)
 --  p_owners: 이 기기가 가진 주인 열쇠들 (그 주일에 이 기기가 낸 보고서를 알아보는 데만 써요)
 --  돌려주는 값: {"date", "closedAt": 마감 시각 | null,
+--               "expired": 2주가 지나 더 올릴 수 없는 주인지, "storageFull": 보관함이 다 차서 올릴 수 없는지,
 --               "files": [{groupId, pages, uploadedAt, mine, (mine 일 때만) path, fileName, sizeBytes}]}
+--  2주가 지나 파일을 지운 보고서는 '냈다'는 기록(report_tally)으로 {groupId, pages: 0, uploadedAt, mine: false, record: true}
+--  (앱은 그냥 '제출'로 보여 주고, 합친 PDF 에는 넣지 않아요)
 create or replace function public.am_get_reports(p_code text, p_date date, p_owners text[])
 returns jsonb
 language plpgsql
@@ -2158,16 +2330,33 @@ begin
   select w.closed_at into v_closed from public.report_weeks w where w.date = p_date;
 
   return jsonb_build_object(
-    'date',     to_char(p_date, 'YYYY-MM-DD'),
-    'closedAt', to_char(v_closed at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-    'files',    coalesce((
-      select jsonb_agg(
-               public.am__report_json(f, f.owner_hash is not null and f.owner_hash = any (v_mine))
-               order by g.sort_order, g.name, f.group_id
-             )
-      from public.report_files f
-      left join public.groups g on g.id = f.group_id
-      where f.date = p_date
+    'date',        to_char(p_date, 'YYYY-MM-DD'),
+    'closedAt',    to_char(v_closed at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'expired',     p_date < public.am__report_cutoff(),
+    'storageFull', public.am__storage_full('report'),
+    'files',       coalesce((
+      select jsonb_agg(x.j order by x.so, x.nm, x.gid)
+      from (
+        select public.am__report_json(f, f.owner_hash is not null and f.owner_hash = any (v_mine)) as j,
+               g.sort_order as so, g.name as nm, f.group_id as gid
+        from public.report_files f
+        left join public.groups g on g.id = f.group_id
+        where f.date = p_date
+        union all
+        -- 파일은 지우고 '냈다'는 기록만 남은 보고서
+        select jsonb_build_object(
+                 'groupId',    t.group_id,
+                 'pages',      0,
+                 'uploadedAt', to_char(t.uploaded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                 'mine',       false,
+                 'record',     true
+               ),
+               g.sort_order, g.name, t.group_id
+        from public.report_tally t
+        left join public.groups g on g.id = t.group_id
+        where t.date = p_date
+          and not exists (select 1 from public.report_files f where f.date = t.date and f.group_id = t.group_id)
+      ) x
     ), '[]'::jsonb)
   );
 end;
@@ -2175,7 +2364,8 @@ $$;
 
 -- 올리기 시작: 새 경로와 15분짜리 올리기 허락표를 줘요 → {"ok": true, "path"}
 --  p_owner: 이 기기의 주인 열쇠 (없거나 모양이 이상하면 {"error": "invalid"})
---  마감된 주면 {"error": "closed"}, 없거나 지운 목장이면 {"error": "no_group"}
+--  마감된 주·2주 지난 주면 {"error": "closed"}, 없거나 지운 목장이면 {"error": "no_group"},
+--  보관함이 다 찼으면 {"error": "storage_full"}
 --  그 목장에 다른 사람(다른 열쇠)이 낸 보고서가 이미 있으면 {"error": "not_owner"} (낸 사람만 바꿀 수 있어요)
 --  앱은 이 경로로 Storage 에 올린 뒤 am_report_commit 을 불러요.
 create or replace function public.am_report_begin(p_code text, p_date date, p_group_id uuid, p_owner text)
@@ -2202,13 +2392,17 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('am_report'), hashtext(p_date::text));
 
-  -- 마감된 주, 그리고 1년 넘게 지난 주(마감할 때 정리되는 주)는 더 못 올려요
-  if p_date < current_date - 371
+  -- 마감된 주, 그리고 2주 넘게 지난 주(파일을 정리하는 주)는 더 못 올려요
+  if p_date < public.am__report_cutoff()
      or exists (select 1 from public.report_weeks w where w.date = p_date and w.closed_at is not null) then
     return jsonb_build_object('error', 'closed');
   end if;
   if not exists (select 1 from public.groups g where g.id = p_group_id and not g.archived) then
     return jsonb_build_object('error', 'no_group');
+  end if;
+  -- 보관함이 다 찼으면(목장보고서는 950MB) 새로 올리지 않아요 (무료 1GB 를 넘으면 앱 전체가 막힐 수 있어요)
+  if public.am__storage_full('report') then
+    return jsonb_build_object('error', 'storage_full');
   end if;
   -- 다른 사람이 낸 보고서(열쇠 없는 예전 보고서 포함)는 바꿀 수 없어요
   if exists (
@@ -2232,9 +2426,10 @@ end;
 $$;
 
 -- 올리기 마치기: Storage 에 올린 파일을 그 목장의 보고서로 적어요 (낸 사람 = p_owner 열쇠의 지문)
---  돌려주는 값: {"ok": true, "file": 보고서(mine), "oldPath": 예전 파일 경로 | null}
+--  돌려주는 값: {"ok": true, "file": 보고서(mine), "oldPath": 예전 파일 경로 | null, "prune": 정리할 파일 경로들}
 --  예전 파일이 있었으면(같은 사람이 바꾼 경우) 그 경로에 지우기 허락표를 주고, 앱이 지워요.
---  마감됐거나(closed) 목장이 없어졌거나(no_group) 그사이 다른 사람이 먼저 냈으면(not_owner)
+--  내는 김에 2주 지난 보고서·목록에 없는 파일도 조금씩(50개까지) 찾아서 지우기 허락표를 줘요 (prune. 앱이 지워요).
+--  마감됐거나(closed. 2주 지난 주 포함) 목장이 없어졌거나(no_group) 그사이 다른 사람이 먼저 냈으면(not_owner)
 --  {"error": …, "orphan": 방금 올린 경로} (앱이 지우도록 지우기 허락표를 줘요)
 --  그 밖의 오류: invalid(값이 이상함), expired(올리기 허락표가 없거나 오래됨), not_uploaded(파일이 없음)
 --  같은 요청을 다시 보내도(답이 끊겨 다시 보낸 경우) 이미 적혀 있으면 그대로 ok.
@@ -2258,6 +2453,7 @@ declare
   v_checked boolean := false;
   v_exists  boolean := false;
   v_size    bigint;
+  v_prune   text[];
   r         public.report_files;
 begin
   v := public.am__verify(p_code);
@@ -2299,7 +2495,8 @@ begin
 
   -- 마감됐거나, 목장이 없어졌거나, 그사이 다른 사람이 먼저 냈으면:
   -- 방금 올린 파일은 앱이 지우도록 지우기 허락표를 줘요
-  if exists (select 1 from public.report_weeks w where w.date = p_date and w.closed_at is not null) then
+  if p_date < public.am__report_cutoff()
+     or exists (select 1 from public.report_weeks w where w.date = p_date and w.closed_at is not null) then
     v := 'closed';
   elsif not exists (select 1 from public.groups g where g.id = p_group_id and not g.archived) then
     v := 'no_group';
@@ -2367,7 +2564,14 @@ begin
   insert into public.report_weeks as w (date, updated_at) values (p_date, now())
   on conflict (date) do update set updated_at = excluded.updated_at;
 
-  return jsonb_build_object('ok', true, 'file', public.am__report_json(r, true), 'oldPath', v_old);
+  -- 내는 김에 2주 지난 보고서 파일·목록에 없는 파일을 조금씩 정리해요 (낸 사람의 앱이 지워요. 실패하면 다음에 다시)
+  -- (방금 낸 파일과, 따로 지우는 예전 파일(oldPath)은 빼요)
+  v_prune := public.am__report_sweep(50, array[p_path, v_old]);
+  if cardinality(v_prune) > 0 then
+    perform public.am__ticket_give(v_prune, 'delete', 15);
+  end if;
+
+  return jsonb_build_object('ok', true, 'file', public.am__report_json(r, true), 'oldPath', v_old, 'prune', to_jsonb(v_prune));
 end;
 $$;
 
@@ -2409,7 +2613,9 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('am_report'), hashtext(p_date::text));
 
-  if exists (select 1 from public.report_weeks w where w.date = p_date and w.closed_at is not null) then
+  -- 마감된 주, 2주 지난 주는 지울 수 없어요 (2주 지난 주는 '냈다' 기록으로 남아야 해요)
+  if p_date < public.am__report_cutoff()
+     or exists (select 1 from public.report_weeks w where w.date = p_date and w.closed_at is not null) then
     return jsonb_build_object('error', 'closed');
   end if;
 
@@ -2507,8 +2713,8 @@ $$;
 
 -- 마감하기 (보고서 담당만. 이미 마감됐으면 처음 마감 시각 그대로) → {"ok": true, "closedAt", "prune": 지울 파일 경로들}
 --  담당 비밀번호가 틀리면 {"error": "bad_pin" | "pin_locked"}
---  마감하는 김에 정리도 해요: 1년(371일) 지난 주의 보고서는 목록에서 빼고(한 번에 300개까지),
---  어느 목록에도 없는 하루 넘은 파일(올리다 끊긴 것 등, 200개까지)도 찾아서, 앱이 지우도록 지우기 허락표를 줘요.
+--  마감하는 김에 정리도 해요: 2주 지난 주의 보고서는 목록에서 빼고(기록만 남기고, 한 번에 300개까지),
+--  어느 목록에도 없는 하루 넘은 파일(올리다 끊긴 것 등, 300개까지)도 찾아서, 앱이 지우도록 지우기 허락표를 줘요.
 create or replace function public.am_report_close(p_code text, p_date date, p_admin text)
 returns jsonb
 language plpgsql
@@ -2520,7 +2726,6 @@ declare
   v         text;
   v_closed  timestamptz;
   v_prune   text[];
-  v_orphans text[];
 begin
   v := public.am__verify(p_code);
   if v <> 'ok' then
@@ -2545,54 +2750,14 @@ begin
 
   perform public.am__tickets_gc();
 
-  -- 1년 지난 보고서 정리 (오래된 것부터). '냈다'는 기록(주일·목장·낸 시각)은 1년 현황용으로 report_tally 에 남겨요
-  with old as (
-    select f.date, f.group_id
-    from public.report_files f
-    where f.date < current_date - 371
-    order by f.date
-    limit 300
-  ), del as (
-    delete from public.report_files f
-    using old
-    where f.date = old.date and f.group_id = old.group_id
-    returning f.date, f.group_id, f.uploaded_at, f.path
-  ), kept as (
-    insert into public.report_tally (date, group_id, uploaded_at)
-    select del.date, del.group_id, del.uploaded_at from del
-    on conflict (date, group_id) do nothing
-  )
-  select array_agg(del.path) into v_prune from del;
+  -- 2주 지난 보고서·목록에 없는 파일 정리 ('냈다'는 기록은 report_tally 에 남겨요)
+  v_prune := public.am__report_sweep(300);
 
   -- 마감 표시는 남겨요 (한 주에 한 줄이라 작아요). 지우면 그 주가 다시 '마감 전'이 돼서 올릴 수 있게 돼요
   delete from public.report_weeks w
-   where w.date < current_date - 371
+   where w.date < public.am__report_cutoff()
      and w.closed_at is null
      and not exists (select 1 from public.report_files f where f.date = w.date);
-
-  -- 목록에 없는 파일 찾기 (Storage 목록을 볼 수 없는 서버면 건너뛰어요)
-  begin
-    if public.am__can_see_storage() then
-      select array_agg(x.name) into v_orphans
-      from (
-        select o.name
-        from storage.objects o
-        where o.bucket_id = 'am-reports'
-          and o.created_at < now() - interval '1 day'
-          -- 이 앱이 만드는 경로(목장 'reports/…', 팀 'teams/…')만 봐요
-          and (o.name like 'reports/%' or o.name like 'teams/%')
-          and not exists (select 1 from public.report_files f where f.path = o.name)
-          -- 팀별보고서 파일도 같은 보관함에 있어요 (목록에 있는 것은 절대 지우지 않아요)
-          and not exists (select 1 from public.team_files t where t.path = o.name)
-        order by o.created_at
-        limit 200
-      ) x;
-    end if;
-  exception when others then
-    v_orphans := null;
-  end;
-
-  v_prune := coalesce(v_prune, '{}'::text[]) || coalesce(v_orphans, '{}'::text[]);
   if cardinality(v_prune) > 0 then
     perform public.am__ticket_give(v_prune, 'delete', 15);
   end if;
@@ -2722,7 +2887,7 @@ $$;
 
 -- 목장보고서 1년 제출 현황: 그 해(1월~12월) 주일마다 낸 목장 → {"year", "rows": [["YYYY-MM-DD", 목장 id], …]}
 --  누구나(공용 비밀번호) 볼 수 있어요. 주일·목장만 돌려줘요 (파일·이름·낸 사람은 주지 않아요).
---  지금 목록(report_files)과, 1년 지나 정리한 기록(report_tally)을 합쳐요.
+--  지금 목록(report_files)과, 2주 지나 파일을 지운 기록(report_tally)을 합쳐요.
 --  몇 주 중에 냈는지·순위는 앱이 계산해요 (한 목장이라도 낸 주를 '보고서를 받은 주'로 세요).
 create or replace function public.am_report_year(p_code text, p_year integer)
 returns jsonb
@@ -2762,7 +2927,9 @@ $$;
 
 -- ---------------------------------------------------------------------
 --  팀별보고서 (예배팀·미디어팀·전도팀·새가족팀·절기팀)
---  · 팀마다 여러 개를 올리고, 지우기 전까지 계속 남아요 (목장보고서와 달리 1년 정리·마감이 없어요).
+--  · 팀마다 여러 개를 올리고, 지우기 전까지 계속 남아요 (목장보고서와 달리 2주 정리·마감이 없어요).
+--  · 보관함이 차 가면(기준치 700MB) 보고서 담당이 관리 탭에서 모두 내려받아(ZIP) 따로 저장하고,
+--    서버에서 지워요 (am_team_purge). 지운 개수·기간만 team_archives 에 남겨요.
 --  · 앱이 올리는 휴대폰에서 PDF 로 바꿔서, 목장보고서와 같은 비공개 보관함 'am-reports' 의
 --    'teams/<팀 열쇠>/<무작위 uuid>.pdf' 에 올려요. 보관함 규칙·허락표(15분)도 목장보고서와 같아요.
 --  · 목장보고서와 달리, 로그인한 사람(공용 비밀번호)은 누구나 목록(파일 이름·쪽수·올린 날)과 파일을 볼 수 있어요.
@@ -2798,10 +2965,28 @@ as $$
   );
 $$;
 
+-- 따로 저장하고 지운 기록 한 줄 → 앱이 쓰는 모양
+create or replace function public.am__archive_json(a public.team_archives)
+returns jsonb
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select jsonb_build_object(
+    'archivedAt', to_char(a.archived_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'count',      a.file_count,
+    'firstAt',    to_char(a.first_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'lastAt',     to_char(a.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'teams',      a.teams
+  );
+$$;
+
 revoke all on function public.am__team_ok(text)                          from public, anon, authenticated;
 revoke all on function public.am__team_json(public.team_files, boolean)  from public, anon, authenticated;
+revoke all on function public.am__archive_json(public.team_archives)     from public, anon, authenticated;
 
--- 모든 팀의 보고서 (최신순) → {"files": [{id, team, fileName, pages, sizeBytes, uploadedAt, mine}]}
+-- 모든 팀의 보고서 (최신순) → {"files": [{id, team, fileName, pages, sizeBytes, uploadedAt, mine}],
+--                               "storage": 보관함 사용량(am__storage_json), "archives": 따로 저장하고 지운 기록 (최근 20번)}
 --  p_owners: 이 기기의 주인 열쇠 (이 기기가 올린 것에 mine = true. 지우기 단추를 보여 주는 데만 써요)
 create or replace function public.am_team_list(p_code text, p_owners text[])
 returns jsonb
@@ -2826,13 +3011,18 @@ begin
                order by f.uploaded_at desc, f.id
              )
       from public.team_files f
+    ), '[]'::jsonb),
+    'storage',  public.am__storage_json(),
+    'archives', coalesce((
+      select jsonb_agg(public.am__archive_json(a) order by a.archived_at desc)
+      from (select * from public.team_archives order by archived_at desc limit 20) a
     ), '[]'::jsonb)
   );
 end;
 $$;
 
 -- 올리기 시작: 새 경로와 15분짜리 올리기 허락표 → {"ok": true, "path"}
---  팀 열쇠가 틀렸거나 주인 열쇠 모양이 이상하면 {"error": "invalid"}
+--  팀 열쇠가 틀렸거나 주인 열쇠 모양이 이상하면 {"error": "invalid"}, 보관함이 다 찼으면 {"error": "storage_full"}
 --  앱은 이 경로로 Storage 에 올린 뒤 am_team_commit 을 불러요.
 create or replace function public.am_team_begin(p_code text, p_team text, p_owner text)
 returns jsonb
@@ -2851,6 +3041,10 @@ begin
   end if;
   if not public.am__team_ok(p_team) or public.am__owner_hash(p_owner) is null then
     return jsonb_build_object('error', 'invalid');
+  end if;
+  -- 보관함이 다 찼으면(팀별보고서는 900MB) 새로 올리지 않아요 (무료 1GB 를 넘으면 앱 전체가 막힐 수 있어요)
+  if public.am__storage_full('team') then
+    return jsonb_build_object('error', 'storage_full');
   end if;
 
   perform public.am__tickets_gc();
@@ -3044,6 +3238,124 @@ begin
 end;
 $$;
 
+-- 팀별보고서 여러 개 받기 허락표 (따로 저장하기용. 한 번에 60개까지) → {"ok": true, "files": [{id, path}]}
+--  로그인한 사람은 누구나 (am_team_read 와 같아요). 이미 지워진 것은 빠져요.
+create or replace function public.am_team_read_many(p_code text, p_ids uuid[])
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v       text;
+  v_paths text[];
+  v_files jsonb;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if p_ids is null or cardinality(p_ids) > 60 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  select array_agg(f.path), jsonb_agg(jsonb_build_object('id', f.id, 'path', f.path))
+    into v_paths, v_files
+    from public.team_files f
+   where f.id = any (p_ids);
+  perform public.am__tickets_gc();
+  if v_paths is not null then
+    perform public.am__ticket_give(v_paths, 'read', 15);
+  end if;
+  return jsonb_build_object('ok', true, 'files', coalesce(v_files, '[]'::jsonb));
+end;
+$$;
+
+-- 팀별보고서를 서버에서 지우기 (따로 저장한 뒤. 보고서 담당만. 한 번에 2000개까지) → {"ok": true, "count", "paths"}
+--  지운 개수·기간·팀별 개수를 team_archives 에 남기고, 앱이 그 파일들을 지우도록 지우기 허락표를 줘요.
+--  paths 에는 정리할 다른 파일(am__report_sweep)도 들어 있어요.
+--  담당 비밀번호가 틀리면 {"error": "bad_pin" | "pin_locked" | "pin_unset"}. 이미 지워진 것은 넘어가요 (다시 보내도 괜찮아요)
+create or replace function public.am_team_purge(p_code text, p_admin text, p_ids uuid[])
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v       text;
+  v_count integer;
+  v_paths text[];
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  if p_ids is null or cardinality(p_ids) = 0 or cardinality(p_ids) > 2000 then
+    return jsonb_build_object('error', 'invalid');
+  end if;
+  v := public.am__verify_admin(p_admin);
+  if v <> 'ok' then
+    return public.am__pin_error(v);
+  end if;
+
+  with del as (
+    delete from public.team_files f
+    where f.id = any (p_ids)
+    returning f.team, f.path, f.size_bytes, f.uploaded_at
+  ), per_team as (
+    select del.team, count(*) as n from del group by del.team
+  ), logged as (
+    insert into public.team_archives (file_count, total_bytes, first_at, last_at, teams)
+    select count(*), coalesce(sum(del.size_bytes), 0), min(del.uploaded_at), max(del.uploaded_at),
+           coalesce((select jsonb_object_agg(p.team, p.n) from per_team p), '{}'::jsonb)
+    from del
+    having count(*) > 0
+  )
+  select count(*), array_agg(del.path) into v_count, v_paths from del;
+
+  -- 비우는 김에 정리도 해요: 2주 지난 목장보고서, 목록에 없는 하루 넘은 파일
+  -- (앞서 보낸 비우기의 답이 끊겨 다시 보낸 경우, 그때 못 지운 팀 파일도 여기서 다시 잡혀요)
+  v_paths := coalesce(v_paths, '{}'::text[]) || public.am__report_sweep(300, v_paths);
+
+  perform public.am__tickets_gc();
+  if cardinality(v_paths) > 0 then
+    perform public.am__ticket_give(v_paths, 'delete', 15);
+  end if;
+  return jsonb_build_object('ok', true, 'count', coalesce(v_count, 0), 'paths', to_jsonb(v_paths));
+end;
+$$;
+
+-- 보관함 사용량 (관리 탭) → {"ok": true, 사용량(am__storage_json) …, "teamCount", "teamBytes", "reportCount", "reportBytes", "archives"}
+--  누구나(공용 비밀번호) 볼 수 있어요. 개수·크기만 돌려줘요.
+create or replace function public.am_storage_usage(p_code text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v text;
+begin
+  v := public.am__verify(p_code);
+  if v <> 'ok' then
+    return jsonb_build_object('error', v);
+  end if;
+  return jsonb_build_object(
+    'ok',          true,
+    'teamCount',   (select count(*) from public.team_files),
+    'teamBytes',   (select coalesce(sum(t.size_bytes), 0) from public.team_files t),
+    'reportCount', (select count(*) from public.report_files),
+    'reportBytes', (select coalesce(sum(f.size_bytes), 0) from public.report_files f),
+    'archives',    coalesce((
+      select jsonb_agg(public.am__archive_json(a) order by a.archived_at desc)
+      from (select * from public.team_archives order by archived_at desc limit 20) a
+    ), '[]'::jsonb)
+  ) || public.am__storage_json();
+end;
+$$;
+
 -- 앱(anon)에게는 위 am_ 함수만 열어 줘요
 revoke all on function public.am_login(text)                                    from public;
 revoke all on function public.am_change_passcode(text, text)                    from public;
@@ -3084,6 +3396,9 @@ revoke all on function public.am_team_begin(text, text, text)                   
 revoke all on function public.am_team_commit(text, text, text, text, integer, integer, text) from public;
 revoke all on function public.am_team_delete(text, uuid, text, text)            from public;
 revoke all on function public.am_team_read(text, uuid)                          from public;
+revoke all on function public.am_team_read_many(text, uuid[])                   from public;
+revoke all on function public.am_team_purge(text, text, uuid[])                 from public;
+revoke all on function public.am_storage_usage(text)                            from public;
 revoke all on function public.am_push_targets(date, uuid, text, text)           from public, anon, authenticated;
 revoke all on function public.am_push_forget(text)                              from public, anon, authenticated;
 
@@ -3126,6 +3441,9 @@ grant execute on function public.am_team_begin(text, text, text)                
 grant execute on function public.am_team_commit(text, text, text, text, integer, integer, text) to anon, authenticated;
 grant execute on function public.am_team_delete(text, uuid, text, text)            to anon, authenticated;
 grant execute on function public.am_team_read(text, uuid)                          to anon, authenticated;
+grant execute on function public.am_team_read_many(text, uuid[])                   to anon, authenticated;
+grant execute on function public.am_team_purge(text, text, uuid[])                 to anon, authenticated;
+grant execute on function public.am_storage_usage(text)                            to anon, authenticated;
 grant execute on function public.am_push_targets(date, uuid, text, text)           to service_role;
 grant execute on function public.am_push_forget(text)                              to service_role;
 
@@ -3162,6 +3480,11 @@ notify pgrst, 'reload schema';
 --  한 목장의 보고서를 '안 냄'으로 되돌리기 (목장 이름·날짜를 바꿔서. 파일은 Storage → am-reports 에서 따로 지워도 돼요)
 --  (앱에서는 낸 사람이 지우거나, 보고서 담당이 '담당 비밀번호로 지우기'로 지울 수 있어요)
 --    delete from public.report_files where date = '2026-11-22' and group_id = (select id from public.groups where name = '사랑' limit 1);
+--    (2주가 지나 파일을 정리한 주는 '냈다' 기록만 남아 있어요. 그 기록을 지우려면 아래 줄도 같이)
+--    delete from public.report_tally where date = '2026-11-22' and group_id = (select id from public.groups where name = '사랑' limit 1);
+--
+--  보관함 사용량 보기 (MB = 1,000,000 바이트, 모든 버킷. 앱의 관리 탭 → 보관함 과 같아요)
+--    select round(sum((metadata ->> 'size')::bigint) / 1000000.0, 1) as mb, count(*) as 파일 from storage.objects;
 --
 --  팀별보고서 목록 보기 (최신순. 파일 내용은 Storage → am-reports → teams 에서만 볼 수 있어요)
 --    select team as 팀, file_name as 파일, pages as 쪽, uploaded_at as 올린때 from public.team_files order by uploaded_at desc;

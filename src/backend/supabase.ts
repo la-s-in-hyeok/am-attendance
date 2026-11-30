@@ -18,8 +18,12 @@ import {
   type Role,
   type Service,
   type Status,
+  type StorageDetail,
+  type StorageUsage,
+  type TeamArchive,
   type TeamFile,
   type TeamId,
+  type TeamList,
   type WeekNote,
 } from '../lib/types'
 import { isTeamId } from '../lib/teams'
@@ -94,6 +98,9 @@ const WRITES = new Set([
   // am_team_commit 은 같은 경로·같은 기기로 다시 보내도 한 줄만 생겨서(서버가 확인) 다시 보내도 돼요.
   // 결과를 모를 때 다시 보내지 않으면, 사용자가 다시 눌러 새 경로로 같은 보고서가 두 개 올라가요
   'am_team_delete',
+  // am_team_purge 는 다시 보내도 서버 목록은 괜찮지만, 처음 답에만 있던 지울 파일 경로를 잃어요.
+  // 그래서 결과를 모르면 저절로 다시 보내지 않고 알려요 (다시 누르면 서버가 남은 파일을 다시 찾아 줘요)
+  'am_team_purge',
 ])
 
 export type BackendErrorKind = 'auth' | 'locked' | 'network' | 'setup' | 'invalid' | 'conflict' | 'server'
@@ -170,6 +177,10 @@ const MSG = {
   pinLocked: '비밀번호를 여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요',
   invalidPin: '새 담당 비밀번호는 숫자 4~8자리로 정해 주세요.',
   pinUnset: "아직 보고서 담당 비밀번호를 정하지 않았어요. 보고서를 걷는 사람이 관리 탭의 '목장보고서 담당 비밀번호'에서 먼저 정해 주세요.",
+  storageFull:
+    "보관함이 거의 다 차서 지금은 새로 올릴 수 없어요. 보고서 담당이 관리 탭의 '보관함'에서 팀별보고서를 따로 저장하고 비우면 다시 올릴 수 있어요.",
+  oldSchemaStorage:
+    "서버 설정이 예전 버전이라 보관함 정리를 쓸 수 없어요. 회장이 Supabase SQL Editor 에서 새 supabase/schema.sql 을 한 번 더 Run 해 주세요.",
 }
 
 // ---------------------------------------------------------------------------
@@ -300,6 +311,9 @@ function envelopeToError(code: string): BackendError {
       return new BackendError('invalid', MSG.invalidPin, code)
     case 'pin_unset':
       return new BackendError('invalid', MSG.pinUnset, code)
+    case 'storage_full':
+      // 보관함이 다 참: 서버가 아무것도 바꾸지 않았어요. 담당이 비울 때까지 다시 보내도 같아요
+      return new BackendError('conflict', MSG.storageFull, code)
     default:
       return new BackendError('server', MSG.server, code)
   }
@@ -447,6 +461,8 @@ function toReportFile(v: unknown): ReportFile | null {
   const r = isObject(v) ? v : {}
   if (typeof r.groupId !== 'string' || !r.groupId) return null
   const base = { groupId: r.groupId, pages: num(r.pages), uploadedAt: str(r.uploadedAt) }
+  // 2주가 지나 파일은 지우고 '냈다'는 기록만 남은 보고서
+  if (r.record === true) return { ...base, mine: false, record: true }
   if (r.mine === true && typeof r.path === 'string' && r.path) {
     return { ...base, mine: true, path: r.path, fileName: str(r.fileName, '보고서.pdf'), sizeBytes: num(r.sizeBytes) }
   }
@@ -465,6 +481,28 @@ function toTeamFile(v: unknown): TeamFile | null {
     sizeBytes: num(r.sizeBytes),
     uploadedAt: str(r.uploadedAt),
     mine: r.mine === true,
+  }
+}
+
+/** 서버의 보관함 사용량 ({usedBytes, warnBytes, fullBytes, totalBytes}). 모양이 이상하면 null */
+function toStorage(v: unknown): StorageUsage | null {
+  const r = isObject(v) ? v : null
+  if (!r || typeof r.usedBytes !== 'number' || typeof r.fullBytes !== 'number') return null
+  return { usedBytes: num(r.usedBytes), warnBytes: num(r.warnBytes), fullBytes: num(r.fullBytes), totalBytes: num(r.totalBytes) }
+}
+
+/** 서버의 '따로 저장하고 지운 기록' 한 줄 */
+function toArchive(v: unknown): TeamArchive | null {
+  const r = isObject(v) ? v : null
+  if (!r || typeof r.archivedAt !== 'string') return null
+  const teams: TeamArchive['teams'] = {}
+  if (isObject(r.teams)) for (const [k, n] of Object.entries(r.teams)) if (isTeamId(k) && num(n) > 0) teams[k] = num(n)
+  return {
+    archivedAt: r.archivedAt,
+    count: num(r.count),
+    firstAt: typeof r.firstAt === 'string' ? r.firstAt : null,
+    lastAt: typeof r.lastAt === 'string' ? r.lastAt : null,
+    teams,
   }
 }
 
@@ -579,6 +617,8 @@ export class SupabaseBackend implements Backend {
 
   /** 같은 대상에 대한 저장은 보낸 순서대로 (빠르게 두 번 눌러도 마지막 것이 남도록) */
   private lanes = new Map<string, Promise<unknown>>()
+  /** 따로 저장하려고 받은 팀별보고서의 경로 (id → 경로). 비우기 답이 끊겨도 이 경로로 지우기를 한 번 더 해요 */
+  private teamPaths = new Map<string, string>()
 
   /** 서버에 완료 기능이 없음을 알게 된 시각 (예전 schema.sql). 5분 뒤 다시 물어봐요 */
   private statusMissingAt = 0
@@ -1115,6 +1155,8 @@ export class SupabaseBackend implements Backend {
     return {
       date,
       closedAt: typeof r.closedAt === 'string' && r.closedAt ? r.closedAt : null,
+      expired: r.expired === true,
+      storageFull: r.storageFull === true,
       files: asArray(r.files).map(toReportFile).filter(notNull),
     }
   }
@@ -1155,6 +1197,9 @@ export class SupabaseBackend implements Backend {
       }
       const r = isObject(data) ? data : {}
       if (typeof r.oldPath === 'string' && r.oldPath && r.oldPath !== path) await this.removeObjects([r.oldPath])
+      // 2주 지난 보고서·목록에 없는 파일 정리 (기다리지 않아요. 실패하면 다음에 다시. 방금 낸 파일은 빼요)
+      const prune = strings(r.prune).filter((p) => p !== path)
+      if (prune.length) void this.removeObjects(prune)
       return (
         toReportFile(r.file) ?? {
           groupId,
@@ -1244,7 +1289,7 @@ export class SupabaseBackend implements Backend {
     const data = await this.lane(`report:${date}`, () => this.reportCall('am_report_close', { p_date: date, p_admin: adminPin }))
     this.notify('reports')
     const r = isObject(data) ? data : {}
-    // 1년 지난 파일·목록에 없는 파일 정리 (기다리지 않아요. 실패하면 다음 마감 때 다시)
+    // 2주 지난 파일·목록에 없는 파일 정리 (기다리지 않아요. 실패하면 다음에 다시)
     const prune = strings(r.prune)
     if (prune.length) void this.removeObjects(prune)
     return typeof r.closedAt === 'string' && r.closedAt ? r.closedAt : new Date().toISOString()
@@ -1298,12 +1343,16 @@ export class SupabaseBackend implements Backend {
     }
   }
 
-  async fetchTeamFiles(): Promise<TeamFile[]> {
+  async fetchTeamFiles(): Promise<TeamList> {
     const owner = teamOwner()
     const data = await this.teamCall('am_team_list', { p_owners: owner ? [owner] : [] }, 3)
-    return asArray(isObject(data) ? data.files : null)
-      .map(toTeamFile)
-      .filter(notNull)
+    const r = isObject(data) ? data : {}
+    return {
+      files: asArray(r.files).map(toTeamFile).filter(notNull),
+      // 예전 서버(보관함 정보 없음)면 null
+      storage: toStorage(r.storage),
+      archives: asArray(r.archives).map(toArchive).filter(notNull),
+    }
   }
 
   /** 1) am_team_begin: 새 경로·올리기 허락표  2) 보관함에 PDF 올리기  3) am_team_commit: 목록에 적기 */
@@ -1378,6 +1427,70 @@ export class SupabaseBackend implements Backend {
       // '그 목장에 다시 올려 달라고…' 대신 팀별보고서 문구로
       if (e instanceof BackendError && e.code === 'storage_404') throw new BackendError('conflict', MSG.teamFileMissing, e.code)
       throw e
+    }
+  }
+
+  /** 보관함 정리 함수 부르기. 서버에 함수가 없으면(예전 schema.sql) 회장에게 다시 Run 해 달라는 안내로 바꿔요 */
+  private async storageCall(fn: string, args: Json, tries = 2): Promise<unknown> {
+    try {
+      return await this.call(fn, args, tries)
+    } catch (e) {
+      if (isMissingFn(e)) throw new BackendError('setup', MSG.oldSchemaStorage, (e as BackendError).code)
+      throw e
+    }
+  }
+
+  /** 받기 허락표를 60개씩 받고, 4개씩 나눠 받아요. 이미 지워졌거나 못 받은 것은 null */
+  async downloadTeamFiles(ids: string[]): Promise<{ id: string; bytes: Uint8Array | null }[]> {
+    const list = [...new Set(ids)]
+    const paths = new Map<string, string>()
+    for (let i = 0; i < list.length; i += REPORT_READ_CHUNK) {
+      const data = await this.storageCall('am_team_read_many', { p_ids: list.slice(i, i + REPORT_READ_CHUNK) }, 3)
+      for (const v of asArray(isObject(data) ? data.files : null)) {
+        if (isObject(v) && typeof v.id === 'string' && typeof v.path === 'string' && v.path) {
+          paths.set(v.id.toLowerCase(), v.path)
+          this.teamPaths.set(v.id.toLowerCase(), v.path)
+        }
+      }
+    }
+    return mapLimit(list, REPORT_PARALLEL, async (id) => {
+      const path = paths.get(id.toLowerCase())
+      return { id, bytes: path ? await this.downloadObject(path) : null }
+    })
+  }
+
+  async purgeTeamFiles(ids: string[], adminPin: string): Promise<number> {
+    const list = [...new Set(ids)]
+    let count = 0
+    for (let i = 0; i < list.length; i += 2000) {
+      const chunk = list.slice(i, i + 2000)
+      const data = await this.storageCall('am_team_purge', { p_admin: adminPin, p_ids: chunk }, 1)
+      const r = isObject(data) ? data : {}
+      count += num(r.count)
+      // 서버가 준 경로 + 받을 때 알아 둔 경로 (앞서 보낸 비우기의 답이 끊겼으면 서버는 경로를 다시 주지 않아요.
+      // 그때 받은 지우기 허락표가 15분 동안 살아 있어서 알아 둔 경로로 지워져요. 허락표가 없는 경로는 보관함이 막아요)
+      const known = chunk.map((id) => this.teamPaths.get(id.toLowerCase())).filter((p): p is string => !!p)
+      // 다 지울 때까지 기다려요 (보관함 사용량이 바로 줄어 보이게). 못 지운 것은 다음 정리 때 서버가 다시 찾아 줘요
+      await this.removeObjects([...strings(r.paths), ...known])
+      for (const id of chunk) this.teamPaths.delete(id.toLowerCase())
+    }
+    this.notify('teams')
+    return count
+  }
+
+  async fetchStorageUsage(): Promise<StorageDetail> {
+    const data = await this.storageCall('am_storage_usage', {}, 3)
+    const r = isObject(data) ? data : {}
+    const usage = toStorage(r)
+    if (!usage) throw new BackendError('server', MSG.server, 'bad_storage')
+    // (위 storageCall 은 읽기라 끊기면 세 번까지 다시 보내요)
+    return {
+      ...usage,
+      teamCount: num(r.teamCount),
+      teamBytes: num(r.teamBytes),
+      reportCount: num(r.reportCount),
+      reportBytes: num(r.reportBytes),
+      archives: asArray(r.archives).map(toArchive).filter(notNull),
     }
   }
 

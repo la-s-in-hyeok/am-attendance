@@ -10,30 +10,50 @@ import { openReportPdf, useReportUrl } from './ReportUrl'
 import { PinSheet } from './PinSheet'
 import { kstDateTime, sizeLabel } from './format'
 
+/** 2주가 지난 주 (마감하지 않았어도 더 올리거나 지울 수 없어요) */
+const EXPIRED_TEXT = '2주가 지난 주라 더 올릴 수 없어요.'
+
 /**
  * 목장 하나의 보고서 창.
  * - 마감 전·안 냄: '보고서 올리기' → PDF로 바꾸기 → 미리 보기 → [이대로 제출]
  * - 내가 냄: 파일 카드 + [PDF 보기] (+ 마감 전 [다른 파일로 바꾸기] [삭제])
  * - 남이 냄: '제출했어요 · 쪽수 · 낸 시각' + 자물쇠 안내만 (열기·바꾸기·지우기 없음).
  *   마감 전이면 작은 '담당 비밀번호로 지우기' (잘못 낸 것 정리용)
- * - 마감 후: 낸 목장은 (내 것이면) 보기만, 안 낸 목장은 안내만
+ * - 마감 후·2주 지난 주: 낸 목장은 (내 것이면) 보기만, 안 낸 목장은 안내만
+ * - 2주가 지나 파일을 지운 보고서(record)는 남이 낸 것처럼 '제출했어요'만
+ * - 보관함이 다 찼으면 올리기 대신 안내만
  */
 export function GroupSheet({
   date,
   group,
   file,
   closed,
+  expired = false,
+  storageFull = false,
   onClose,
 }: {
   date: ISODate
   group: Group | null
   file: ReportFile | undefined
   closed: boolean
+  expired?: boolean
+  storageFull?: boolean
   onClose: () => void
 }) {
   return (
     <Sheet open={group !== null} onClose={onClose} title={group ? `${group.name} 목장 보고서` : undefined}>
-      {group && <SheetBody key={`${date}|${group.id}`} date={date} group={group} file={file} closed={closed} onClose={onClose} />}
+      {group && (
+        <SheetBody
+          key={`${date}|${group.id}`}
+          date={date}
+          group={group}
+          file={file}
+          closed={closed}
+          expired={expired}
+          storageFull={storageFull}
+          onClose={onClose}
+        />
+      )}
     </Sheet>
   )
 }
@@ -43,12 +63,16 @@ function SheetBody({
   group,
   file,
   closed,
+  expired,
+  storageFull,
   onClose,
 }: {
   date: ISODate
   group: Group
   file: ReportFile | undefined
   closed: boolean
+  expired: boolean
+  storageFull: boolean
   onClose: () => void
 }) {
   const flow = useUploadFlow(
@@ -62,6 +86,9 @@ function SheetBody({
   const [deleting, setDeleting] = useState(false)
   const hasPin = useGroupReports((s) => s.hasPin)
   const mine = !!file?.mine && !!file.path
+  /** 더 올리거나 지울 수 없는 주 (마감됐거나 2주가 지남) */
+  const locked = closed || expired
+  const lockedText = closed ? undefined : EXPIRED_TEXT
 
   const choose = () => input.current?.click()
   const st = flow.state
@@ -97,7 +124,15 @@ function SheetBody({
     return (
       <>
         {picker}
-        <FlowView state={st} closed={closed} onSubmit={() => void flow.submit()} onRepick={choose} onCancel={flow.reset} onClose={onClose} />
+        <FlowView
+          state={st}
+          closed={locked}
+          closedText={lockedText}
+          onSubmit={() => void flow.submit()}
+          onRepick={choose}
+          onCancel={flow.reset}
+          onClose={onClose}
+        />
       </>
     )
   }
@@ -108,8 +143,8 @@ function SheetBody({
       <StatusLine done={!!file} closed={closed} />
       {file && !mine ? (
         <>
-          <OtherFileCard pages={file.pages} uploadedAt={file.uploadedAt} />
-          {!closed && (
+          <OtherFileCard pages={file.pages} uploadedAt={file.uploadedAt} record={!!file.record} expired={expired} />
+          {!locked && !file.record && (
             <div className="mt-3 flex justify-end">
               <button
                 type="button"
@@ -127,9 +162,9 @@ function SheetBody({
           <FileCard file={file} />
           <div className="mt-4 space-y-2">
             <ViewPdfButton path={file.path} />
-            {!closed && (
+            {!locked && (
               <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1" icon="folder" onClick={choose} disabled={deleting}>
+                <Button variant="secondary" className="flex-1" icon="folder" onClick={choose} disabled={deleting || storageFull}>
                   다른 파일로 바꾸기
                 </Button>
                 <Button variant="secondary" className="shrink-0 text-danger" icon="trash" onClick={() => setAskDelete(true)} disabled={deleting}>
@@ -138,10 +173,17 @@ function SheetBody({
               </div>
             )}
           </div>
-          {closed && <p className="mt-3 text-[13px] leading-relaxed text-ink-3">마감돼서 바꾸거나 지울 수 없어요.</p>}
+          {locked && (
+            <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
+              {closed ? '마감돼서 바꾸거나 지울 수 없어요.' : '2주가 지난 주라 바꾸거나 지울 수 없어요.'}
+            </p>
+          )}
+          {!locked && storageFull && <StorageFullNote className="mt-3" />}
         </>
-      ) : closed ? (
-        <ClosedNote />
+      ) : locked ? (
+        <ClosedNote>{lockedText}</ClosedNote>
+      ) : storageFull ? (
+        <StorageFullNote />
       ) : (
         <>
           <Button size="lg" icon="folder" className="w-full" onClick={choose}>
@@ -188,7 +230,7 @@ function SheetBody({
 }
 
 /** 남이 낸 보고서: 냈다는 것만 (파일 이름·내용은 낸 사람만 볼 수 있어요) */
-function OtherFileCard({ pages, uploadedAt }: { pages: number; uploadedAt: string }) {
+function OtherFileCard({ pages, uploadedAt, record, expired }: { pages: number; uploadedAt: string; record: boolean; expired: boolean }) {
   const when = kstDateTime(uploadedAt)
   return (
     <div className="rounded-2xl border border-line bg-hover p-3.5">
@@ -202,13 +244,31 @@ function OtherFileCard({ pages, uploadedAt }: { pages: number; uploadedAt: strin
           {when && <span className="font-semibold text-ink-2"> · {when}</span>}
         </p>
       </div>
-      <p className="mt-3 flex items-start gap-2 border-t border-line pt-3 text-[14px] leading-relaxed text-ink-2">
-        <Icon name="lock" size={16} className="mt-[3px] shrink-0 text-ink-3" />
-        <span>
-          보고서는 낸 사람만 열어 볼 수 있어요.
-          <span className="mt-0.5 block text-[13px] text-ink-3">바꾸려면 낸 사람에게 부탁하거나, 보고서 담당에게 지워 달라고 해 주세요.</span>
-        </span>
-      </p>
+      {/* '냈다'는 기록만 남은 보고서는 제출했다는 것만 (열기·바꾸기 안내 없음) */}
+      {!record && (
+        <p className="mt-3 flex items-start gap-2 border-t border-line pt-3 text-[14px] leading-relaxed text-ink-2">
+          <Icon name="lock" size={16} className="mt-[3px] shrink-0 text-ink-3" />
+          <span>
+            보고서는 낸 사람만 열어 볼 수 있어요.
+            {!expired && (
+              <span className="mt-0.5 block text-[13px] text-ink-3">바꾸려면 낸 사람에게 부탁하거나, 보고서 담당에게 지워 달라고 해 주세요.</span>
+            )}
+          </span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** 보관함이 다 차서 지금은 올릴 수 없어요 */
+function StorageFullNote({ className = '' }: { className?: string }) {
+  return (
+    <div className={`flex items-start gap-2.5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-[14px] leading-relaxed text-ink-2 ${className}`} role="note">
+      <Icon name="alert" size={18} className="mt-0.5 shrink-0 text-danger" />
+      <span>
+        <b className="font-bold text-danger">보관함이 거의 다 차서 지금은 올릴 수 없어요.</b>
+        <span className="mt-0.5 block">보고서 담당에게 알려 주세요. 담당이 관리 탭의 '보관함'에서 팀별보고서를 따로 저장하고 비우면 다시 올릴 수 있어요.</span>
+      </span>
     </div>
   )
 }

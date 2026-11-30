@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { TeamFile, TeamId } from '../../lib/types'
+import type { StorageUsage, TeamArchive, TeamFile, TeamId } from '../../lib/types'
 import { useStore } from '../../store'
 import { handleReportAuthError, isPinError, koreanMessage, useGroupReports, type UploadOutcome } from '../groupReport/useGroupReports'
 
@@ -9,12 +9,17 @@ import { handleReportAuthError, isPinError, koreanMessage, useGroupReports, type
  * - 다른 기기에서 바뀌면(backend.subscribe 'teams') 1초 모아서 한 번, 화면이 보이는 동안 30초마다,
  *   앱으로 돌아올 때도 새로 받아요.
  * - 담당으로 지우기는 목장보고서 화면과 같은 '보고서 담당 비밀번호'를 써요 (useGroupReports 가 기억해요).
+ * - 목록과 함께 보관함 사용량(기준치 알림용)과 '따로 저장하고 지운 기록'도 받아요.
  */
 
 export type TeamStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 interface TeamState {
   files: TeamFile[]
+  /** 보관함 사용량 (예전 서버라 모르면 null) */
+  storage: StorageUsage | null
+  /** 따로 저장하고 서버에서 지운 기록 (최근 것부터) */
+  archives: TeamArchive[]
   /** 이 기기에서 지우는 중인 보고서 id (그동안 그 창을 열어 둬요) */
   deleting: string[]
   status: TeamStatus
@@ -81,8 +86,10 @@ export const useTeamReports = create<TeamState>((set, get) => {
   const fetchInto = async () => {
     const start = changes
     const startEpoch = epoch
-    const files = await backend().fetchTeamFiles()
+    const { files, storage, archives } = await backend().fetchTeamFiles()
     if (!useStore.getState().authed || startEpoch !== epoch) return
+    // 보관함 사용량·기록은 이 기기의 저장과 상관없이 늘 새것으로
+    set({ storage, archives })
     if (start !== changes || writes > 0) {
       // 받는 사이 이 기기에서 바꿨어요: 받은 것은 버리고, 저장이 끝나면 다시 받아요
       if (writes > 0) deferred = true
@@ -94,6 +101,8 @@ export const useTeamReports = create<TeamState>((set, get) => {
 
   return {
     files: [],
+    storage: null,
+    archives: [],
     deleting: [],
     status: 'idle',
     error: null,
@@ -235,7 +244,7 @@ export const useTeamReports = create<TeamState>((set, get) => {
       loading = null
       if (gatherTimer) clearTimeout(gatherTimer)
       gatherTimer = null
-      set({ files: [], deleting: [], status: 'idle', error: null })
+      set({ files: [], storage: null, archives: [], deleting: [], status: 'idle', error: null })
     },
   }
 })

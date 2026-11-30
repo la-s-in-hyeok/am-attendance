@@ -172,6 +172,11 @@ export interface ReportFile {
   sizeBytes?: number
   pages: number
   uploadedAt: string
+  /**
+   * 2주가 지나 파일은 지우고 '냈다'는 기록만 남은 보고서 (화면에는 그냥 '제출'로 보여요).
+   * 열 수 없고, 합친 PDF 에도 넣지 않아요
+   */
+  record?: boolean
 }
 
 /** 한 주일의 목장보고서 */
@@ -179,6 +184,10 @@ export interface ReportWeek {
   date: ISODate
   /** 마감한 시각. null 이면 아직 마감 전 */
   closedAt: string | null
+  /** 2주가 지난 주 (더 올리거나 지울 수 없어요. 파일은 지우고 기록만 남겨요) */
+  expired?: boolean
+  /** 보관함이 다 차서 지금은 새로 올릴 수 없어요 */
+  storageFull?: boolean
   files: ReportFile[]
 }
 
@@ -207,4 +216,43 @@ export interface TeamFile {
   uploadedAt: string
   /** 이 기기에서 올렸는지 */
   mine: boolean
+}
+
+/** 팀별보고서를 내려받아 따로 저장하고 서버에서 지운 기록 (파일·이름은 남기지 않아요) */
+export interface TeamArchive {
+  archivedAt: string
+  count: number
+  /** 지운 보고서 중 가장 먼저·나중에 올린 시각 */
+  firstAt: string | null
+  lastAt: string | null
+  /** 팀마다 지운 개수 */
+  teams: Partial<Record<TeamId, number>>
+}
+
+/**
+ * 보관함(파일 저장 공간) 사용량 (바이트).
+ * warnBytes(기준치)가 넘으면 따로 저장하고 비우라고 알리고, fullBytes 가 넘으면 새로 올리기를 막아요
+ */
+export interface StorageUsage {
+  usedBytes: number
+  warnBytes: number
+  fullBytes: number
+  totalBytes: number
+}
+
+/** 관리 탭의 보관함 카드에 보여 줄 것 */
+export interface StorageDetail extends StorageUsage {
+  teamCount: number
+  teamBytes: number
+  reportCount: number
+  reportBytes: number
+  archives: TeamArchive[]
+}
+
+/** 팀별보고서 목록 (+ 보관함 사용량, 따로 저장한 기록) */
+export interface TeamList {
+  files: TeamFile[]
+  /** 예전 서버라 모르면 null */
+  storage: StorageUsage | null
+  archives: TeamArchive[]
 }

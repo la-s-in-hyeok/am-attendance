@@ -7,12 +7,12 @@ import type { ISODate } from '../lib/types'
  * - 목록을 받을 때·PDF 를 볼 때·바꾸거나 지울 때 이 열쇠를 보내면, 서버가 '이 기기가 낸 보고서'만 열어 줘요.
  * - 그래서 낸 보고서는 올린 휴대폰(브라우저)에서만 열어 볼 수 있어요. 열쇠를 잃으면(사이트 데이터 지우기 등)
  *   그 보고서는 아무도 열 수 없고, 보고서 담당이 지운 뒤 다시 올리면 돼요.
- * - 키 = `${주일}|${목장 id}`. 400일 지난 열쇠는 정리해요 (서버도 1년 지난 보고서를 정리해요).
+ * - 키 = `${주일}|${목장 id}`. 60일 지난 열쇠는 정리해요 (서버는 2주 지난 보고서 파일을 지워요).
  * - localStorage 를 못 쓰는 브라우저(사생활 보호 모드 등)는 메모리에만 둬요 (새로고침하면 사라져요).
  */
 
 const KEY = 'am-attendance:report-owners'
-const KEEP_DAYS = 400
+const KEEP_DAYS = 60
 const DAY_MS = 86_400_000
 
 type OwnerMap = Record<string, string>

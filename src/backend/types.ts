@@ -13,8 +13,10 @@ import type {
   ReportWeek,
   ReportYear,
   SaveNoteResult,
+  StorageDetail,
   TeamFile,
   TeamId,
+  TeamList,
   WeekNote,
 } from '../lib/types'
 
@@ -133,11 +135,15 @@ export interface Backend {
    * 담당 비밀번호가 비어 있으면 'pin_unset' (처음 값은 0000. 서버에서 일부러 비웠을 때만)
    */
 
-  /** 그 주일의 마감 여부와 낸 보고서 목록 (내 것만 mine = true 와 경로·파일 이름) */
+  /**
+   * 그 주일의 마감 여부와 낸 보고서 목록 (내 것만 mine = true 와 경로·파일 이름).
+   * 2주가 지나 파일을 지운 보고서도 '냈다'는 기록(record: true)으로 들어 있어요
+   */
   fetchReports(date: ISODate): Promise<ReportWeek>
   /**
    * 보고서(이미 PDF 로 바꾼 것) 올리기. 이 기기가 낸 게 있으면 새것으로 바꾸고 예전 파일은 지워요(지우기 실패는 무시).
-   * 마감된 주면 'closed', 다른 사람이 낸 보고서가 있으면 'not_owner'
+   * 마감된 주·2주 지난 주면 'closed', 다른 사람이 낸 보고서가 있으면 'not_owner', 보관함이 다 찼으면 'storage_full'
+   * 내는 김에 서버가 알려 준 2주 지난 파일도 지워요 (기다리지 않아요)
    */
   uploadReport(date: ISODate, groupId: string, pdf: Uint8Array, fileName: string, pages: number): Promise<ReportFile>
   /**
@@ -164,22 +170,35 @@ export interface Backend {
   changeReportPin(current: string | null, next: string): Promise<void>
   /**
    * 그 해(1월~12월)에 낸 목장보고서: 주일·목장만 (누구나 볼 수 있어요. 1년 제출 현황·순위용).
-   * 1년 지나 정리한 보고서도 '냈다'는 기록은 들어 있어요
+   * 2주 지나 파일을 지운 보고서도 '냈다'는 기록은 들어 있어요
    */
   fetchReportYear(year: number): Promise<ReportYear>
 
   /* ── 팀별보고서 ──
-   * 팀마다 여러 개를 올리고, 지우기 전까지 계속 남아요 (마감·1년 정리 없음).
+   * 팀마다 여러 개를 올리고, 지우기 전까지 계속 남아요 (마감·2주 정리 없음).
    * 로그인한 사람은 누구나 목록과 파일을 볼 수 있어요.
    * 지우기는 올린 기기(이 기기의 팀 주인 열쇠)나 보고서 담당 비밀번호(adminPin)로만 ('not_owner' / 'bad_pin' …)
+   * 보관함이 차 가면 담당이 모두 내려받아 따로 저장하고 서버에서 지워요 (purgeTeamFiles)
    */
 
-  /** 모든 팀의 보고서 (최신순) */
-  fetchTeamFiles(): Promise<TeamFile[]>
-  /** 보고서(이미 PDF 로 바꾼 것) 올리기 */
+  /** 모든 팀의 보고서 (최신순) + 보관함 사용량 + 따로 저장하고 지운 기록 */
+  fetchTeamFiles(): Promise<TeamList>
+  /** 보고서(이미 PDF 로 바꾼 것) 올리기. 보관함이 다 찼으면 'storage_full' */
   uploadTeamFile(team: TeamId, pdf: Uint8Array, fileName: string, pages: number): Promise<TeamFile>
   /** 지우기 (이미 없으면 그대로 끝나요) */
   deleteTeamFile(id: string, adminPin?: string): Promise<void>
   /** 'PDF 보기'용 주소 (서버: 10분짜리 서명 주소, 체험 모드: blob 주소). 이미 지워졌으면 kind 'conflict', code 'not_found' */
   teamFileUrl(id: string): Promise<string>
+  /** 따로 저장하기: 여러 보고서 PDF 받기 (누구나). 못 받았거나 이미 지워진 것은 bytes: null */
+  downloadTeamFiles(ids: string[]): Promise<{ id: string; bytes: Uint8Array | null }[]>
+  /**
+   * 따로 저장한 보고서를 서버에서 지우기 (보고서 담당만). 이미 지워진 것은 넘어가요.
+   * 지운 개수를 돌려줘요 (몇 개를 언제 지웠는지는 서버에 기록으로 남아요)
+   */
+  purgeTeamFiles(ids: string[], adminPin: string): Promise<number>
+
+  /* ── 보관함 (파일 저장 공간) ── */
+
+  /** 보관함 사용량·한도와 목장·팀별보고서 개수·크기 (누구나) */
+  fetchStorageUsage(): Promise<StorageDetail>
 }

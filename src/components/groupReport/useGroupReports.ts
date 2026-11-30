@@ -302,6 +302,8 @@ export const useGroupReports = create<ReportsState>((set, get) => {
           onClosed(date)
           return 'closed'
         }
+        // 보관함이 다 참: 이 주 화면에도 '지금은 올릴 수 없어요'를 보여 줘요
+        if ((e as { code?: string } | null)?.code === 'storage_full') patchWeek(date, (w) => ({ ...w, storageFull: true }))
         // 시간 초과처럼 결과를 모를 때는 서버에 들어갔을 수 있어요: 끝나면 서버 것을 다시 받아요
         deferred.add(date)
         failToast(e, '보고서를 올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.')

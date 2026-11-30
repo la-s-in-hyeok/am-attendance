@@ -60,7 +60,7 @@ export function SettingsSection() {
           <MenuRow
             icon="doc"
             title="목장보고서 담당 비밀번호"
-            sub="보고서를 걷는 사람이 마감·합친 PDF·팀별보고서 지우기에 쓰는 비밀번호예요"
+            sub="보고서를 걷는 사람이 마감·합친 PDF·팀별보고서 지우기·보관함 비우기에 쓰는 비밀번호예요"
             onClick={() => setOpen('reportPin')}
           />
           <MenuRow

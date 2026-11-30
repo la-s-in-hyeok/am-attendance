@@ -39,6 +39,8 @@ export function GroupReportPage() {
   const fileMap = useMemo(() => new Map((files ?? []).map((f) => [f.groupId, f])), [files])
   const fileOf = useCallback((id: string) => fileMap.get(id), [fileMap])
   const closed = !!week?.closedAt
+  /** 2주가 지난 주 (더 올리거나 지우거나 마감할 일이 없어요. 제출 현황만 봐요) */
+  const expired = !!week?.expired
 
   // 합칠 순서 = 앱의 목장 순서 (보관한 목장의 보고서도 그 자리에)
   const parts = useMemo<MergePart[]>(() => {
@@ -48,11 +50,12 @@ export function GroupReportPage() {
     const used = new Set<string>()
     for (const g of sorted) {
       const f = fileMap.get(g.id)
-      if (!f) continue
+      // 2주가 지나 파일을 지운 보고서(기록만 남음)는 합칠 게 없어요
+      if (!f || f.record) continue
       out.push({ groupId: f.groupId, label: g.name, stamp: f.uploadedAt })
       used.add(g.id)
     }
-    for (const f of files) if (!used.has(f.groupId)) out.push({ groupId: f.groupId, label: '목장', stamp: f.uploadedAt })
+    for (const f of files) if (!used.has(f.groupId) && !f.record) out.push({ groupId: f.groupId, label: '목장', stamp: f.uploadedAt })
     return out
   }, [files, fileMap, allGroups])
 
@@ -109,11 +112,12 @@ export function GroupReportPage() {
               submitted={submitted}
               total={groups.length}
               closedAt={week.closedAt}
-              onReopen={() => (hasPin ? setAskReopen(true) : setReopenPin(true))}
+              onReopen={expired ? undefined : () => (hasPin ? setAskReopen(true) : setReopenPin(true))}
             />
             <ReportTiles groups={groups} fileOf={fileOf} onOpen={setOpenId} />
+            {expired && <p className="px-1 text-[13px] leading-relaxed text-ink-3">2주가 지난 주예요. 제출 현황만 볼 수 있어요.</p>}
           </section>
-          {closed && hasPin && (
+          {closed && hasPin && !(expired && parts.length === 0) && (
             <MergeNote merge={merge} count={parts.length} onRetry={() => void useGroupReports.getState().prepareMerge(date, parts, true)} />
           )}
           <p className="mt-3 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
@@ -123,7 +127,14 @@ export function GroupReportPage() {
             </span>
           </p>
           <YearRanking year={Number(date.slice(0, 4))} groups={groups} refreshKey={`${date}|${partsKey}`} />
-          {closed ? <MergedBar date={date} merge={merge} parts={parts} /> : <CloseBar date={date} groups={groups} missing={missing} submitted={parts.length} />}
+          {expired ? (
+            // 2주가 지난 주: 마감할 일은 없고, 아직 정리 전인 파일이 있으면 합친 PDF 만 받을 수 있어요
+            closed && parts.length > 0 && <MergedBar date={date} merge={merge} parts={parts} />
+          ) : closed ? (
+            <MergedBar date={date} merge={merge} parts={parts} />
+          ) : (
+            <CloseBar date={date} groups={groups} missing={missing} submitted={parts.length} />
+          )}
         </>
       )}
 
@@ -132,6 +143,8 @@ export function GroupReportPage() {
         group={openGroup}
         file={openGroup ? fileMap.get(openGroup.id) : undefined}
         closed={closed}
+        expired={!!week?.expired}
+        storageFull={!!week?.storageFull}
         onClose={() => setOpenId(null)}
       />
       <PinSheet
@@ -165,8 +178,8 @@ export function GroupReportPage() {
   )
 }
 
-/** '제출 7 / 9' (+ 마감됐으면 '마감됨 · 11월 22일 오후 3:10' 과 작은 '마감 풀기') */
-function Summary({ submitted, total, closedAt, onReopen }: { submitted: number; total: number; closedAt: string | null; onReopen: () => void }) {
+/** '제출 7 / 9' (+ 마감됐으면 '마감됨 · 11월 22일 오후 3:10' 과 작은 '마감 풀기'. 2주 지난 주는 마감 풀기 없음) */
+function Summary({ submitted, total, closedAt, onReopen }: { submitted: number; total: number; closedAt: string | null; onReopen?: () => void }) {
   const when = kstDateTime(closedAt)
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
@@ -179,13 +192,15 @@ function Summary({ submitted, total, closedAt, onReopen }: { submitted: number; 
             <Icon name="lock" size={14} />
             마감됨{when && ` · ${when}`}
           </span>
-          <button
-            type="button"
-            onClick={onReopen}
-            className="relative h-8 rounded-full px-2 text-[13px] font-medium text-ink-3 underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-ink"
-          >
-            마감 풀기
-          </button>
+          {onReopen && (
+            <button
+              type="button"
+              onClick={onReopen}
+              className="relative h-8 rounded-full px-2 text-[13px] font-medium text-ink-3 underline underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-ink"
+            >
+              마감 풀기
+            </button>
+          )}
         </span>
       )}
     </div>

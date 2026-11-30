@@ -13,11 +13,16 @@ import {
   type ReportWeek,
   type ReportYear,
   type SaveNoteResult,
+  type StorageDetail,
+  type StorageUsage,
+  type TeamArchive,
   type TeamFile,
   type TeamId,
+  type TeamList,
   type WeekNote,
 } from '../lib/types'
 import { isTeamId } from '../lib/teams'
+import { REPORT_FULL_BYTES, STORAGE_LIMITS } from '../lib/storage'
 import type { Backend, ChangeScope, GroupDayAction, GroupDayResult, Roster } from './types'
 import { parseNotice } from '../lib/push'
 import { addDays, todayKST } from '../lib/dates'
@@ -41,10 +46,15 @@ const RESTORE_DAYS = 30
 const REPORTS_KEY = `${KEY}:reports`
 /** 팀별보고서 목록 (PDF 바이트는 목장보고서와 같은 IndexedDB 에 'teams/…' 경로로) */
 const TEAMS_KEY = `${KEY}:teams`
+/** 팀별보고서를 따로 저장하고 지운 기록 */
+const ARCHIVES_KEY = `${KEY}:team-archives`
 /** 보고서 PDF 하나의 최대 크기 (서버 보관함과 같게 45MB) */
 const REPORT_MAX_BYTES = 45 * 1024 * 1024
-/** 이 날수보다 오래된 주의 보고서는 마감할 때 정리해요 (서버와 같게 1년) */
-const REPORT_KEEP_DAYS = 371
+/**
+ * 이 날수보다 오래된 주의 보고서 파일은 지우고 '냈다'는 기록만 남겨요. 그 주에는 더 올릴 수 없어요
+ * (서버의 am__report_cutoff 와 같게 2주. 마감할 때와 보고서를 낼 때 정리해요)
+ */
+const REPORT_KEEP_DAYS = 14
 /** 담당 비밀번호: 10분 안에 서로 다른 틀린 값을 이만큼 넣으면 잠시 막아요 (서버와 같게) */
 const PIN_LIMIT = 10
 const PIN_WINDOW_MS = 10 * 60_000
@@ -81,6 +91,8 @@ interface StoredReports {
   weeks: Record<ISODate, { closedAt: string | null }>
   /** key = `${date}|${groupId}` */
   files: Record<string, StoredReportFile>
+  /** 2주가 지나 파일을 지운 보고서의 '냈다'는 기록 (key = `${date}|${groupId}`. 서버의 report_tally) */
+  tally: Record<string, { date: ISODate; groupId: string; uploadedAt: string }>
 }
 
 /** 체험 모드에 저장한 일정 (지운 일정도 30일 동안 남겨 둬요) */
@@ -226,10 +238,62 @@ function readReports(): StoredReports {
     return {
       weeks: v && typeof v.weeks === 'object' && v.weeks ? v.weeks : {},
       files: v && typeof v.files === 'object' && v.files ? v.files : {},
+      tally: v && typeof v.tally === 'object' && v.tally ? v.tally : {},
     }
   } catch {
-    return { weeks: {}, files: {} }
+    return { weeks: {}, files: {}, tally: {} }
   }
+}
+
+/**
+ * 2주 지난 보고서 정리 (서버의 am__report_sweep 와 같게): 목록에서 빼고 '냈다'는 기록만 남겨요.
+ * r 을 바꾸고, 지울 파일 경로들을 돌려줘요 (부르는 쪽이 r 을 저장한 뒤 지워요)
+ */
+function sweepReports(r: StoredReports): string[] {
+  const cutoff = reportCutoff()
+  const prune: string[] = []
+  for (const [k, f] of Object.entries(r.files)) {
+    if (f.date >= cutoff) continue
+    prune.push(f.path)
+    if (!r.tally[k]) r.tally[k] = { date: f.date, groupId: f.groupId, uploadedAt: f.uploadedAt }
+    delete r.files[k]
+  }
+  return prune
+}
+
+/** 이 날짜보다 앞선 주일은 2주가 지난 주예요 */
+function reportCutoff(): ISODate {
+  return addDays(todayKST(), -REPORT_KEEP_DAYS)
+}
+
+function readArchives(): TeamArchive[] {
+  try {
+    const raw = localStorage.getItem(ARCHIVES_KEY)
+    const v = raw ? (JSON.parse(raw) as unknown) : null
+    return Array.isArray(v) ? (v as TeamArchive[]).filter((a) => a && typeof a.archivedAt === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** 체험 모드의 보관함 사용량 = 이 기기에 둔 보고서 크기 합 (한도는 서버와 같아요) */
+function localStorageUsage(): StorageUsage {
+  const reports = Object.values(readReports().files).reduce((n, f) => n + (f.sizeBytes || 0), 0)
+  const teams = readTeams().reduce((n, f) => n + (f.sizeBytes || 0), 0)
+  return { usedBytes: reports + teams, ...STORAGE_LIMITS }
+}
+
+const storageFullError = () =>
+  new LocalError(
+    'conflict',
+    "보관함이 거의 다 차서 지금은 새로 올릴 수 없어요. 보고서 담당이 관리 탭의 '보관함'에서 팀별보고서를 따로 저장하고 비우면 다시 올릴 수 있어요.",
+    'storage_full',
+  )
+
+/** 보관함이 다 차서 새로 올리기를 막아야 하는지 (서버의 am__storage_full 과 같게: 팀별 900MB, 목장 950MB) */
+function isStorageFull(kind: 'team' | 'report'): boolean {
+  const u = localStorageUsage()
+  return u.usedBytes >= (kind === 'report' ? REPORT_FULL_BYTES : u.fullBytes)
 }
 
 /** 보고서 목록 쓰기. 저장 공간이 모자라면 오류 ('냈어요'로 보이는데 사라지지 않도록) */
@@ -701,7 +765,7 @@ export class LocalBackend implements Backend {
   /* ── 목장보고서 ──
    * 목록은 localStorage, PDF 는 이 브라우저의 IndexedDB (못 쓰면 메모리: 새로고침하면 사라져요).
    * 서버(am_report_*)와 같은 규칙: 마감된 주는 올리기·지우기 막기, 없거나 지운 목장은 막기,
-   * 다시 올리면 예전 파일은 지우기, 마감할 때 1년 지난 주 정리,
+   * 다시 올리면 예전 파일은 지우기, 마감할 때·낼 때 2주 지난 주 정리(기록만 남기기), 보관함이 다 차면 올리기 막기,
    * 낸 사람(주인 열쇠)만 열고·바꾸고·지우기, 마감·마감 풀기·합친 PDF·남의 것 지우기는 담당 비밀번호.
    */
 
@@ -749,11 +813,18 @@ export class LocalBackend implements Backend {
     const r = readReports()
     const order = this.groupOrder()
     const mine = await ownerHashes(ownersFor(date))
-    const files = Object.values(r.files)
+    const real = Object.values(r.files)
       .filter((f) => f.date === date)
-      .sort((a, b) => (order.get(a.groupId) ?? 1e9) - (order.get(b.groupId) ?? 1e9) || a.groupId.localeCompare(b.groupId))
       .map((f) => toReportFile(f, !!f.ownerHash && mine.has(f.ownerHash)))
-    return { date, closedAt: r.weeks[date]?.closedAt ?? null, files }
+    // 파일은 지우고 '냈다'는 기록만 남은 보고서 (서버와 같게)
+    const have = new Set(real.map((f) => f.groupId))
+    const records: ReportFile[] = Object.values(r.tally)
+      .filter((t) => t.date === date && !have.has(t.groupId))
+      .map((t) => ({ groupId: t.groupId, pages: 0, uploadedAt: t.uploadedAt, mine: false, record: true }))
+    const files = [...real, ...records].sort(
+      (a, b) => (order.get(a.groupId) ?? 1e9) - (order.get(b.groupId) ?? 1e9) || a.groupId.localeCompare(b.groupId),
+    )
+    return { date, closedAt: r.weeks[date]?.closedAt ?? null, expired: date < reportCutoff(), storageFull: isStorageFull('report'), files }
   }
 
   uploadReport(date: ISODate, groupId: string, pdf: Uint8Array, fileName: string, pages: number): Promise<ReportFile> {
@@ -768,8 +839,10 @@ export class LocalBackend implements Backend {
       this.reload()
       const g = this.data.groups.find((x) => x.id === groupId)
       if (!g || g.archived) throw noGroupError()
-      // 마감된 주, 1년 넘게 지난 주(마감할 때 정리되는 주)는 더 못 올려요 (서버와 같게)
-      if (date < addDays(todayKST(), -REPORT_KEEP_DAYS) || readReports().weeks[date]?.closedAt) throw closedError()
+      // 마감된 주, 2주 넘게 지난 주(파일을 정리하는 주)는 더 못 올려요 (서버와 같게)
+      if (date < reportCutoff() || readReports().weeks[date]?.closedAt) throw closedError()
+      // 보관함이 다 찼으면 새로 올리지 않아요 (서버와 같게)
+      if (isStorageFull('report')) throw storageFullError()
       const key = `${date}|${groupId}`
       const hash = await ownerHash(ensureOwner(date, groupId))
       // 다른 사람이 낸 보고서(열쇠 없는 예전 것 포함)는 바꿀 수 없어요
@@ -800,6 +873,8 @@ export class LocalBackend implements Backend {
         ownerHash: hash,
       }
       r.files[key] = stored
+      // 내는 김에 2주 지난 보고서 정리 (서버의 am_report_commit 와 같게)
+      const prune = sweepReports(r).filter((p) => p !== path)
       try {
         writeReports(r)
       } catch (e) {
@@ -807,6 +882,7 @@ export class LocalBackend implements Backend {
         throw e
       }
       if (old && old !== path) await deleteReportBlobs([old])
+      if (prune.length) await deleteReportBlobs(prune)
       this.channel?.postMessage('reports')
       return toReportFile(stored, true)
     })
@@ -816,7 +892,8 @@ export class LocalBackend implements Backend {
     return this.inReportQueue(async () => {
       if (adminPin) this.verifyPin(adminPin)
       const r = readReports()
-      if (r.weeks[date]?.closedAt) throw closedError()
+      // 마감된 주, 2주 지난 주는 지울 수 없어요 (서버와 같게. 2주 지난 주는 '냈다' 기록으로 남아야 해요)
+      if (date < reportCutoff() || r.weeks[date]?.closedAt) throw closedError()
       const key = `${date}|${groupId}`
       const cur = r.files[key]
       if (!cur) return
@@ -872,15 +949,9 @@ export class LocalBackend implements Backend {
       const closedAt = r.weeks[date]?.closedAt ?? new Date().toISOString()
       r.weeks[date] = { closedAt }
 
-      // 1년 지난 주의 보고서 정리 (서버의 am_report_close 와 같게)
-      const cutoff = addDays(todayKST(), -REPORT_KEEP_DAYS)
-      const prune: string[] = []
-      for (const [k, f] of Object.entries(r.files)) {
-        if (f.date < cutoff) {
-          prune.push(f.path)
-          delete r.files[k]
-        }
-      }
+      // 2주 지난 주의 보고서 정리: 기록만 남기고 파일은 지워요 (서버의 am_report_close 와 같게)
+      const cutoff = reportCutoff()
+      const prune = sweepReports(r)
       // 마감 표시는 남겨요 (지우면 그 주가 다시 '마감 전'이 돼요)
       for (const d of Object.keys(r.weeks)) {
         if (d < cutoff && !r.weeks[d]?.closedAt && !Object.values(r.files).some((f) => f.date === d)) delete r.weeks[d]
@@ -941,20 +1012,27 @@ export class LocalBackend implements Backend {
     await this.ready
     const from = `${year}-01-01`
     const to = `${year + 1}-01-01`
-    const rows = Object.values(readReports().files)
-      .filter((f) => f.date >= from && f.date < to)
-      .map((f) => ({ date: f.date, groupId: f.groupId }))
-      .sort((a, b) => a.date.localeCompare(b.date) || a.groupId.localeCompare(b.groupId))
+    const r = readReports()
+    // 지금 목록 + 2주 지나 파일을 지운 기록 (서버와 같게)
+    const seen = new Set<string>()
+    const rows: { date: ISODate; groupId: string }[] = []
+    for (const f of [...Object.values(r.files), ...Object.values(r.tally)]) {
+      const k = `${f.date}|${f.groupId.toLowerCase()}`
+      if (f.date < from || f.date >= to || seen.has(k)) continue
+      seen.add(k)
+      rows.push({ date: f.date, groupId: f.groupId })
+    }
+    rows.sort((a, b) => a.date.localeCompare(b.date) || a.groupId.localeCompare(b.groupId))
     return { year, rows }
   }
 
   /* ── 팀별보고서 (서버 am_team_* 와 같은 규칙: 누구나 보기, 지우기는 올린 기기나 담당) ── */
 
-  async fetchTeamFiles(): Promise<TeamFile[]> {
+  async fetchTeamFiles(): Promise<TeamList> {
     await this.ready
     const owner = teamOwner()
     const mine = owner ? await ownerHash(owner) : null
-    return readTeams()
+    const files = readTeams()
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || a.id.localeCompare(b.id))
       .map((f) => ({
         id: f.id,
@@ -965,6 +1043,10 @@ export class LocalBackend implements Backend {
         uploadedAt: f.uploadedAt,
         mine: !!mine && f.ownerHash === mine,
       }))
+    const archives = readArchives()
+      .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt))
+      .slice(0, 20)
+    return { files, storage: localStorageUsage(), archives }
   }
 
   uploadTeamFile(team: TeamId, pdf: Uint8Array, fileName: string, pages: number): Promise<TeamFile> {
@@ -974,6 +1056,8 @@ export class LocalBackend implements Backend {
       if (pdf.byteLength > REPORT_MAX_BYTES) {
         throw new LocalError('invalid', '파일이 너무 커요 (최대 45MB). 쪽수를 줄이거나 나눠서 올려 주세요.', 'too_big')
       }
+      // 보관함이 다 찼으면 새로 올리지 않아요 (서버와 같게)
+      if (isStorageFull('team')) throw storageFullError()
       const hash = await ownerHash(ensureTeamOwner())
       const id = newId()
       const path = `teams/${team}/${newId()}.pdf`
@@ -1031,5 +1115,74 @@ export class LocalBackend implements Backend {
       throw new LocalError('server', '체험 모드라 이 기기에서 파일이 사라졌어요 (새로고침하면 지워질 수 있어요). 다시 올려 주세요.', 'gone')
     }
     return URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/pdf' }))
+  }
+
+  async downloadTeamFiles(ids: string[]): Promise<{ id: string; bytes: Uint8Array | null }[]> {
+    const byId = new Map(readTeams().map((f) => [f.id.toLowerCase(), f]))
+    return Promise.all(
+      [...new Set(ids)].map(async (id) => {
+        const f = byId.get(id.toLowerCase())
+        try {
+          return { id, bytes: f ? await getReportBlob(f.path) : null }
+        } catch {
+          return { id, bytes: null }
+        }
+      }),
+    )
+  }
+
+  purgeTeamFiles(ids: string[], adminPin: string): Promise<number> {
+    return this.inReportQueue(async () => {
+      if (ids.length === 0) throw invalidError()
+      this.verifyPin(adminPin)
+      const want = new Set(ids.map((x) => x.toLowerCase()))
+      const list = readTeams()
+      const gone = list.filter((f) => want.has(f.id.toLowerCase()))
+      if (gone.length === 0) return 0
+      const teams: TeamArchive['teams'] = {}
+      for (const f of gone) teams[f.team] = (teams[f.team] ?? 0) + 1
+      const times = gone.map((f) => f.uploadedAt).sort()
+      const archive: TeamArchive = {
+        archivedAt: new Date().toISOString(),
+        count: gone.length,
+        firstAt: times[0] ?? null,
+        lastAt: times[times.length - 1] ?? null,
+        teams,
+      }
+      writeTeams(list.filter((f) => !want.has(f.id.toLowerCase())))
+      try {
+        localStorage.setItem(ARCHIVES_KEY, JSON.stringify([...readArchives(), archive]))
+      } catch {
+        /* 기록은 못 남겨도 지우기는 끝났어요 */
+      }
+      // 비우는 김에 2주 지난 목장보고서도 정리해요 (서버의 am_team_purge 와 같게)
+      const r = readReports()
+      const prune = sweepReports(r)
+      if (prune.length) {
+        try {
+          writeReports(r)
+          await deleteReportBlobs(prune)
+        } catch {
+          /* 다음 정리 때 다시 */
+        }
+      }
+      await deleteReportBlobs(gone.map((f) => f.path))
+      this.channel?.postMessage('teams')
+      return gone.length
+    })
+  }
+
+  async fetchStorageUsage(): Promise<StorageDetail> {
+    await this.ready
+    const reports = Object.values(readReports().files)
+    const teams = readTeams()
+    return {
+      ...localStorageUsage(),
+      teamCount: teams.length,
+      teamBytes: teams.reduce((n, f) => n + (f.sizeBytes || 0), 0),
+      reportCount: reports.length,
+      reportBytes: reports.reduce((n, f) => n + (f.sizeBytes || 0), 0),
+      archives: readArchives().sort((a, b) => b.archivedAt.localeCompare(a.archivedAt)).slice(0, 20),
+    }
   }
 }

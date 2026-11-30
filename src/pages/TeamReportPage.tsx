@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TeamFile, TeamId } from '../lib/types'
+import type { StorageUsage, TeamArchive, TeamFile, TeamId } from '../lib/types'
 import { TEAMS, isTeamId, teamName, uploadStamp, uploadTime } from '../lib/teams'
+import { mbLabel, storageLevel, storagePercent } from '../lib/storage'
 import { useStore } from '../store'
 import { Button, Card, Confirm, Empty, Icon, PageHeader, Segmented, Sheet } from '../components/ui'
 import { ReportSectionTabs } from '../components/AttendSectionTabs'
@@ -54,6 +55,10 @@ export function TeamReportPage() {
   const files = useTeamReports((s) => s.files)
   const status = useTeamReports((s) => s.status)
   const error = useTeamReports((s) => s.error)
+  const storage = useTeamReports((s) => s.storage)
+  const archives = useTeamReports((s) => s.archives)
+  const setTab = useStore((s) => s.setTab)
+  const level = storageLevel(storage)
   const [team, setTeam] = useState<TeamId>(savedTeam)
   const [openId, setOpenId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -97,6 +102,7 @@ export function TeamReportPage() {
   }
   const name = teamName(team)
   const ready = status === 'ready'
+  const archived = useMemo(() => archivedFor(archives, team), [archives, team])
 
   return (
     <div className="anim-fade">
@@ -142,6 +148,17 @@ export function TeamReportPage() {
         }}
       />
 
+      {ready && storage && level !== 'ok' && (
+        <StorageBanner
+          usage={storage}
+          onManage={() => {
+            setTab('manage')
+            // 관리 탭이 그려진 뒤 보관함 카드로 내려가요
+            setTimeout(() => document.getElementById('storage-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120)
+          }}
+        />
+      )}
+
       {!ready ? (
         status !== 'error' && <p className="py-10 text-center text-[14px] text-ink-3">팀별보고서를 불러오는 중…</p>
       ) : (
@@ -152,7 +169,11 @@ export function TeamReportPage() {
           </h2>
           {list.length === 0 ? (
             <Card>
-              <Empty title={`아직 ${name}이 올린 보고서가 없어요`}>아래 '보고서 올리기'를 눌러 첫 보고서를 올려 주세요.</Empty>
+              {archived ? (
+                <Empty title={`지금 서버에 있는 ${name} 보고서가 없어요`}>새 보고서는 아래 '보고서 올리기'로 올려 주세요.</Empty>
+              ) : (
+                <Empty title={`아직 ${name}이 올린 보고서가 없어요`}>아래 '보고서 올리기'를 눌러 첫 보고서를 올려 주세요.</Empty>
+              )}
             </Card>
           ) : (
             <Card className="overflow-hidden p-0">
@@ -165,8 +186,17 @@ export function TeamReportPage() {
               </ul>
             </Card>
           )}
+          {archived && (
+            <p className="mt-3 flex items-start gap-1.5 rounded-2xl bg-muted px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-2">
+              <Icon name="archive" size={15} className="mt-[3px] shrink-0 text-ink-3" />
+              <span>
+                예전 {name} 보고서 {archived.count}개는 보고서 담당이 내려받아 따로 저장했어요 ({uploadStamp(archived.at)} 정리). 필요하면 보고서 담당에게 말해 주세요.
+              </span>
+            </p>
+          )}
           <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink-3">
-            한글(hwp·hwpx), 워드(docx), PDF, 사진을 고르면 이 휴대폰에서 PDF로 바꿔서 올려요. 올린 보고서는 지우기 전까지 계속 남아요.
+            한글(hwp·hwpx), 워드(docx), PDF, 사진을 고르면 이 휴대폰에서 PDF로 바꿔서 올려요. 올린 보고서는 지우기 전까지 남아요. 보관함이 차면 보고서 담당이 모아서
+            따로 저장하고 서버에서 비워요.
           </p>
           <p className="mt-1.5 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
             <Icon name="users" size={14} className="mt-[3px] shrink-0" />
@@ -177,8 +207,8 @@ export function TeamReportPage() {
 
       {ready && (
         <div className={BAR}>
-          <Button icon="folder" className="pointer-events-auto flex-1 md:min-w-64 md:flex-none" onClick={pick}>
-            {name} 보고서 올리기
+          <Button icon="folder" className="pointer-events-auto flex-1 md:min-w-64 md:flex-none" onClick={pick} disabled={level === 'full'}>
+            {level === 'full' ? '보관함이 차서 올릴 수 없어요' : `${name} 보고서 올리기`}
           </Button>
         </div>
       )}
@@ -199,6 +229,46 @@ export function TeamReportPage() {
       </Sheet>
 
       <FileSheet open={openId !== null} keep={deletingOpen} file={open} onClose={() => setOpenId(null)} onDone={closeFile} />
+    </div>
+  )
+}
+
+/** 그 팀의 '따로 저장하고 지운' 보고서 수와 가장 최근에 정리한 때 (없으면 null) */
+function archivedFor(archives: TeamArchive[], team: TeamId): { count: number; at: string } | null {
+  let count = 0
+  let at = ''
+  for (const a of archives) {
+    const n = a.teams[team] ?? 0
+    if (n <= 0) continue
+    count += n
+    if (a.archivedAt > at) at = a.archivedAt
+  }
+  return count > 0 ? { count, at } : null
+}
+
+/** 보관함이 기준치(700MB)를 넘었거나 다 찼을 때 (모두에게 보여요. 비우기는 보고서 담당이 관리 탭에서) */
+function StorageBanner({ usage, onManage }: { usage: StorageUsage; onManage: () => void }) {
+  const full = storageLevel(usage) === 'full'
+  return (
+    <div
+      className={`mb-3 flex items-start gap-3 rounded-[var(--radius-card)] border p-4 ${full ? 'border-danger-line bg-danger-soft' : 'border-accent bg-accent-soft'}`}
+      role={full ? 'alert' : 'status'}
+    >
+      <Icon name="alert" size={20} className={`mt-0.5 shrink-0 ${full ? 'text-danger' : 'text-accent-soft-ink'}`} />
+      <div className="min-w-0 flex-1">
+        <p className={`text-[15px] font-bold ${full ? 'text-danger' : 'text-accent-soft-ink'}`}>
+          {full ? '보관함이 다 차서 지금은 올릴 수 없어요' : '보관함이 기준치를 넘었어요'}
+          <span className="tabular ml-1.5 text-[13px] font-semibold text-ink-2">
+            {mbLabel(usage.usedBytes)} / {mbLabel(usage.totalBytes)} ({storagePercent(usage)}%)
+          </span>
+        </p>
+        <p className="mt-1 text-[14px] leading-relaxed text-ink-2">
+          보고서 담당이 관리 탭의 '보관함'에서 팀별보고서를 내려받아 따로 저장하고, 서버에서 비워 주세요.
+        </p>
+        <Button variant="secondary" size="sm" className="mt-2.5" icon="settings" onClick={onManage}>
+          관리 탭으로 가기
+        </Button>
+      </div>
     </div>
   )
 }

@@ -135,11 +135,10 @@ export function GroupDetail({ groupId }: { groupId: string }) {
           ) : (
             <div className="mt-3 mb-3 flex items-center justify-between gap-3 px-0.5">
               <p className="min-w-0 text-[13px] leading-snug text-ink-3">
-                이름을 누르면{' '}
                 <span className={`rounded-md px-1.5 py-px font-bold ${SERVICE_STYLE[service].soft} ${SERVICE_STYLE[service].ink}`}>
                   {SERVICE_LABEL[service]}
                 </span>{' '}
-                출석, 한 번 더 누르면 취소돼요
+                체크 중
               </p>
               {day?.state === 'editing' ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[13px] font-bold text-accent-soft-ink">

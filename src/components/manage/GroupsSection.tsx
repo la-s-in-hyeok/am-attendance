@@ -64,7 +64,6 @@ export function GroupsSection({
 
       {!reorder && groups.length > 0 && <MemberSearch q={q} setQ={setQ} onPick={onPickMember} />}
 
-      {reorder && <p className="mb-2 px-1 text-[13px] text-ink-3">화살표로 출석부·보고서에 나오는 순서를 바꿔요. 바로 저장돼요.</p>}
 
       {q.trim() ? null : groups.length === 0 ? (
         <Card>

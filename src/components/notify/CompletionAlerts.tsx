@@ -72,6 +72,8 @@ export function CompletionAlerts() {
     if (!authed) return
     let alive = true
     const handle = async (notice: CompletionNotice) => {
+      // 수정 알림은 보여 주지 않아요 (예전 앱이 보내도)
+      if (notice.kind === 'edited') return
       const key = noticeKey(notice)
       if (seen.has(key)) return
       // 실시간 채널은 누구나 보낼 수 있어서, 서버 기록으로 진짜 완료인지 확인하고 보여 줘요
@@ -83,7 +85,7 @@ export function CompletionAlerts() {
         real =
           !!day &&
           day.editCount === notice.n &&
-          (notice.kind === 'edited') === notice.n > 0 &&
+          notice.n === 0 &&
           Number.isFinite(doneAt) &&
           Math.abs(Date.now() - doneAt) < FRESH_MS
       } catch {

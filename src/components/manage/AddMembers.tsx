@@ -152,8 +152,7 @@ export function AddMembers({ group }: { group: Group }) {
             oneRemoved.map((m) => (
               <Callout key={m.id} className="mt-2" icon="undo">
                 <p>
-                  명단에서 뺀 사람 중에 <b>{m.name}</b>님({groupMap.get(m.groupId)?.name ?? '?'})이 있어요. 같은 분이면 새로 넣지 말고
-                  다시 넣어 주세요. 지난 출석 기록이 이어져요.
+                  명단에서 뺀 사람 중에 <b>{m.name}</b>님({groupMap.get(m.groupId)?.name ?? '?'})이 있어요.
                 </p>
                 {restoreGapNote(m, date) && <p className="mt-1 text-ink-3">{restoreGapNote(m, date)}</p>}
                 <Button size="sm" variant="secondary" className="mt-2" disabled={busy} onClick={() => void restoreHere(m)}>
@@ -167,7 +166,7 @@ export function AddMembers({ group }: { group: Group }) {
           <TextArea
             value={bulk}
             rows={3}
-            placeholder={'김철수, 이영희, 박민수\n또는 한 줄에 한 명씩 붙여 넣어도 돼요'}
+            placeholder={'김철수, 이영희, 박민수'}
             aria-label="추가할 이름들"
             onChange={(e) => setBulk(e.target.value)}
           />

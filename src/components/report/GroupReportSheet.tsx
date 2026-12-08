@@ -1,36 +1,28 @@
 import type { GroupDayState } from '../../lib/types'
 import { ABSENCE_CATEGORIES, ABSENCE_LABEL, presentOfTotal, type AbsenceCategory, type AbsenceGroup, type AbsencePerson } from '../../lib/report'
 import { Button, Icon, Sheet, STATUS_STYLE } from '../ui'
-import { CopyButton, ShareButton } from './CopyShareButtons'
 import { ServiceCounts } from './ServiceBits'
-import { canShare } from './share'
 import { dayStateLabel, StateIcon } from './StatusGrid'
-import { useCopyShare } from './useCopyShare'
 import { GroupAvatar, MineStamp } from '../mail'
 import { useMyGroupId } from '../../lib/myGroup'
 
 /**
  * 한 목장의 목장심방 현황 (바텀시트)
  * - 타지 / 기타(사유) / 연락두절 / 미확인 이름
- * - 이 목장 글만 복사·공유
  * - 미확인이 있으면 '체크하러 가기'
  */
 export function GroupReportSheet({
   g,
   state,
-  text,
   onClose,
   onCheck,
 }: {
   /** null 이면 닫힘 */
   g: AbsenceGroup | null
   state: GroupDayState | undefined
-  /** 이 목장 보고 글 */
-  text: string
   onClose: () => void
   onCheck: (groupId: string) => void
 }) {
-  const { copied, copy, share } = useCopyShare(text)
   const mine = useMyGroupId() === g?.group.id
 
   return (
@@ -50,19 +42,12 @@ export function GroupReportSheet({
         ) : undefined
       }
       footer={
-        g && (
-          <div className="flex flex-col gap-2">
-            {g.unchecked.length > 0 && (
-              <Button variant="secondary" className="w-full" onClick={() => onCheck(g.group.id)}>
-                체크하러 가기
-                <Icon name="chevronRight" size={16} />
-              </Button>
-            )}
-            <div className="flex gap-2.5">
-              <CopyButton copied={copied} className="flex-1" disabled={!text} onClick={() => void copy()} title="이 목장 보고 글 복사" />
-              {canShare() && <ShareButton disabled={!text} onClick={() => void share()} />}
-            </div>
-          </div>
+        g &&
+        g.unchecked.length > 0 && (
+          <Button variant="secondary" className="w-full" onClick={() => onCheck(g.group.id)}>
+            체크하러 가기
+            <Icon name="chevronRight" size={16} />
+          </Button>
         )
       }
     >

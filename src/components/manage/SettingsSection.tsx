@@ -7,16 +7,15 @@ import { Card, Confirm, Icon } from '../ui'
 import { GroupAvatar } from '../mail'
 import { MyGroupSheet } from '../MyGroupSheet'
 import { HomeScreenHelpSheet } from './HomeScreenHelpSheet'
-import { PasscodeSheet } from './PasscodeSheet'
 import { ReportPinSheet } from './ReportPinSheet'
 import { RosterSyncSheet } from './RosterSyncSheet'
 import { ListCard, MenuRow, SectionTitle } from './parts'
 import { downloadBackup, resetDemoData } from './lib'
 import { useRosterSplit } from './useManage'
 
-type Open = null | 'myGroup' | 'sync' | 'pass' | 'reportPin' | 'help' | 'logout' | 'reset'
+type Open = null | 'myGroup' | 'sync' | 'reportPin' | 'help' | 'logout' | 'reset'
 
-/** 설정: 내 목장, 비밀번호, 목장보고서 담당 비밀번호, 백업, 홈 화면 추가, 로그아웃, 앱 정보 */
+/** 설정: 내 목장, 엑셀 명단, 목장보고서 담당 비밀번호, 백업, 홈 화면 추가, 로그아웃, 앱 정보 */
 export function SettingsSection() {
   const mode = useStore((s) => s.backend.mode)
   const logout = useStore((s) => s.logout)
@@ -54,28 +53,17 @@ export function SettingsSection() {
         <SectionTitle>설정</SectionTitle>
         <ListCard>
           <MyGroupRow onClick={() => setOpen('myGroup')} />
-          <MenuRow
-            icon="sheet"
-            title="엑셀 명단과 똑같이 맞추기"
-            sub="목장 개편·목장원 조정을 한 엑셀 출석부로 한 번에 바꿔요"
-            onClick={() => setOpen('sync')}
-          />
-          <MenuRow icon="lock" title="비밀번호 바꾸기" sub="목자·총무가 함께 쓰는 비밀번호예요" onClick={() => setOpen('pass')} />
-          <MenuRow
-            icon="doc"
-            title="목장보고서 담당 비밀번호"
-            sub="보고서를 걷는 사람이 마감·합친 PDF·팀별보고서 지우기·보관함 비우기에 쓰는 비밀번호예요"
-            onClick={() => setOpen('reportPin')}
-          />
+          <MenuRow icon="sheet" title="엑셀 명단과 똑같이 맞추기" onClick={() => setOpen('sync')} />
+          <MenuRow icon="doc" title="목장보고서 담당 비밀번호" onClick={() => setOpen('reportPin')} />
           <MenuRow
             icon="download"
             title="데이터 백업 받기"
-            sub={backingUp ? '백업 파일을 만드는 중…' : '목장·명단·출석 기록 전체를 파일 하나로 저장해요'}
+            sub={backingUp ? '만드는 중…' : undefined}
             disabled={backingUp}
             onClick={() => void backup()}
           />
-          <MenuRow icon="plus" title="홈 화면에 추가하는 방법" sub="앱처럼 아이콘을 눌러 바로 열 수 있어요" onClick={() => setOpen('help')} />
-          <MenuRow icon="logout" title="로그아웃" sub="이 기기에서 나가요" onClick={() => setOpen('logout')} />
+          <MenuRow icon="plus" title="홈 화면에 추가하는 방법" onClick={() => setOpen('help')} />
+          <MenuRow icon="logout" title="로그아웃" onClick={() => setOpen('logout')} />
         </ListCard>
       </div>
 
@@ -102,11 +90,6 @@ export function SettingsSection() {
           <InfoRow label="출석 받은 주일">{sundays}번</InfoRow>
           <InfoRow label="만든 곳">남군산교회 AM청년회</InfoRow>
         </Card>
-        <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-          {mode === 'cloud'
-            ? '모든 목자·총무가 같은 출석부·캘린더·목장보고서를 함께 봐요. 한 사람이 바꾸면 다른 휴대폰에도 바로 반영돼요.'
-            : '체험 모드예요. 이 기기(브라우저)에만 저장되고 다른 사람과 공유되지 않아요.'}
-        </p>
 
         {mode === 'local' && (
           <ListCard className="mt-4">
@@ -114,7 +97,6 @@ export function SettingsSection() {
               icon="undo"
               danger
               title="체험 데이터 초기화"
-              sub="이 기기에 저장된 체험용 명단·출석을 처음 상태로 되돌려요"
               onClick={() => setOpen('reset')}
             />
           </ListCard>
@@ -123,14 +105,13 @@ export function SettingsSection() {
 
       <MyGroupSheet open={open === 'myGroup'} onClose={() => setOpen(null)} />
       {open === 'sync' && <RosterSyncSheet onClose={() => setOpen(null)} />}
-      {open === 'pass' && <PasscodeSheet onClose={() => setOpen(null)} />}
       {open === 'reportPin' && <ReportPinSheet onClose={() => setOpen(null)} />}
       {open === 'help' && <HomeScreenHelpSheet onClose={() => setOpen(null)} />}
       <Confirm
         open={open === 'logout'}
         title="로그아웃할까요?"
         confirmLabel="로그아웃"
-        message="다시 들어올 때 비밀번호를 넣어야 해요. 저장된 내용은 그대로 있어요."
+        message="다시 들어올 때 비밀번호를 넣어야 해요."
         onConfirm={logout}
         onClose={() => setOpen(null)}
       />
@@ -183,7 +164,6 @@ function MyGroupRow({ onClick }: { onClick: () => void }) {
         <span className={`mt-0.5 block truncate text-[14px] ${group ? 'font-bold text-brand-ink' : 'font-medium text-ink-3'}`}>
           {group ? `${group.name} 목장` : choice === 'none' ? '맡은 목장 없음' : '정하지 않음'}
         </span>
-        <span className="mt-0.5 block text-[13px] leading-snug text-ink-3">이 휴대폰에서만 우표로 보이고, 안 낸 보고서를 맨 위에 알려 줘요</span>
       </span>
       <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
     </button>

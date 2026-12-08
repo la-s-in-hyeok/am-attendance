@@ -74,13 +74,10 @@ export function RemovedSection() {
 
   return (
     <section className="mt-10">
-      <SectionTitle>보관함</SectionTitle>
+      <SectionTitle>뺀 사람 · 삭제한 목장</SectionTitle>
       <div className="space-y-3">
         {sorted.length > 0 && (
           <Collapsible icon="undo" title="명단에서 뺀 사람" count={`${sorted.length}명`}>
-            <p className="px-4 py-3 text-[13px] leading-relaxed text-ink-3">
-              지난 출석 기록은 남아 있어요. 다시 넣으면 기록이 그대로 이어져요.
-            </p>
             {visible.map((m) => {
               const g = groupMap.get(m.groupId)
               return (
@@ -112,9 +109,6 @@ export function RemovedSection() {
 
         {archived.length > 0 && (
           <Collapsible icon="trash" title="삭제한 목장" count={`${archived.length}개`}>
-            <p className="px-4 py-3 text-[13px] leading-relaxed text-ink-3">
-              지난 출석 기록과 보고서에는 남아 있어요. 되살리면 목장 목록에 다시 나와요.
-            </p>
             {archived.map((g) => (
               <div key={g.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
                 <GroupAvatar groupId={g.id} name={g.name} size={34} mine={false} className="opacity-70" />

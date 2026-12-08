@@ -187,13 +187,13 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
           />
 
           <div className="mt-6 divide-y divide-line overflow-hidden rounded-2xl border border-line">
-            <MenuRow icon="move" title="다른 목장으로 옮기기" sub="지난 출석 기록은 지금 목장에 남아요" onClick={() => setView('move')} />
-            <MenuRow icon="logout" title="명단에서 빼기" sub="출석부에 더 안 나와요. 지난 기록은 남아요" onClick={() => setView('remove')} />
+            <MenuRow icon="move" title="다른 목장으로 옮기기" onClick={() => setView('move')} />
+            <MenuRow icon="logout" title="명단에서 빼기" onClick={() => setView('remove')} />
           </div>
 
           <p className="mt-6 mb-2 px-1 text-[13px] font-bold text-danger">위험 구역</p>
           <div className="overflow-hidden rounded-2xl border border-danger-line">
-            <MenuRow icon="trash" danger title="완전히 삭제" sub="이름을 잘못 넣었을 때만 써 주세요" onClick={() => setView('purge')} />
+            <MenuRow icon="trash" danger title="완전히 삭제" onClick={() => setView('purge')} />
           </div>
         </div>
       )}

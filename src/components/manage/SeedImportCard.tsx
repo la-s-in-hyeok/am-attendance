@@ -31,7 +31,7 @@ export function SeedImportCard({ onStartEmpty }: { onStartEmpty: () => void }) {
     try {
       const parsed = await parseRosterWorkbook(f)
       if (parsed.length === 0) {
-        toast("이 파일에서 명단을 찾지 못했어요. '목장명' 머리글이 있는 출석부 파일인지 확인해 주세요.", 'error')
+        toast("명단을 찾지 못했어요. A열에 '목장' 머리글이 있는 출석부인지 확인해 주세요.", 'error')
         setSheets(null)
       } else {
         setSheets(parsed)

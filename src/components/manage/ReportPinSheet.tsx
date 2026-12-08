@@ -15,7 +15,6 @@ const digitsOnly = (s: string) => s.replace(/\D/g, '').slice(0, PIN_MAX)
  * 정한 뒤에는 지금 비밀번호를 알아야 바꿔요.
  */
 export function ReportPinSheet({ onClose }: { onClose: () => void }) {
-  const mode = useStore((s) => s.backend.mode)
   const toast = useStore((s) => s.toast)
   /** null = 확인하는 중 */
   const [isSet, setIsSet] = useState<boolean | null>(null)
@@ -122,14 +121,11 @@ export function ReportPinSheet({ onClose }: { onClose: () => void }) {
         {error}
       </p>
 
-      <Callout className="mt-2" icon="lock">
-        {first ? '아직 정하지 않았어요. 보고서를 걷는 사람이 정하고, 다른 사람에게는 알려 주지 마세요.' : '보고서를 걷는 사람에게만 알려 주세요.'}
-        <span className="mt-1 block text-ink-3">
-          {mode === 'cloud'
-            ? '목장보고서 마감·마감 풀기·합친 PDF 받기, 남이 올린 팀별보고서 지우기는 이 비밀번호를 아는 사람만 할 수 있어요. 공용 비밀번호와는 따로예요.'
-            : '체험 모드라 이 기기의 담당 비밀번호만 바뀌어요.'}
-        </span>
-      </Callout>
+      {first && (
+        <Callout className="mt-2" icon="lock">
+          아직 정하지 않았어요.
+        </Callout>
+      )}
 
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>

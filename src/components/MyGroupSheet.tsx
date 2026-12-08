@@ -41,12 +41,8 @@ function MyGroupPicker({ onDone, first }: { onDone: () => void; first: boolean }
 
   return (
     <div>
-      <p className="text-[15px] leading-relaxed text-ink-2">
-        고른 목장은 <b className="font-semibold text-ink">이 휴대폰에서만</b> 우표가 붙은 '내 목장'으로 보이고, 아직 보고서를 안 냈으면 목장보고서 맨 위에 바로 보내기 카드가 떠요.
-      </p>
-
       {/* 봉투: 보내는 사람 칸 */}
-      <div className="relative mt-4 overflow-hidden rounded-[18px] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
+      <div className="relative overflow-hidden rounded-[18px] border border-line bg-surface p-4 shadow-[var(--shadow-card)]">
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
           style={{
@@ -105,7 +101,6 @@ function MyGroupPicker({ onDone, first }: { onDone: () => void; first: boolean }
           {myId ? '내 목장 비우기' : '맡은 목장이 없어요'}
         </button>
       </div>
-      <p className="mt-2 text-center text-[13px] text-ink-3">관리 탭 › 설정에서 언제든 바꿀 수 있어요.</p>
     </div>
   )
 }

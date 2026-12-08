@@ -61,13 +61,9 @@ export function GroupNameSheet({
         <p className="mt-2 px-1 text-sm font-semibold text-danger">이미 ‘{clash.name}’ 목장이 있어요. 다른 이름으로 해 주세요.</p>
       ) : archivedClash && !group ? (
         <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-          삭제한 목장 중에 같은 이름이 있어요. 예전 목장을 다시 쓰려면 관리 화면 아래 ‘삭제한 목장’에서 되살릴 수 있어요.
+          삭제한 목장 중에 같은 이름이 있어요. ‘삭제한 목장’에서 되살릴 수 있어요.
         </p>
-      ) : (
-        <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-          {group ? '지난 출석부와 보고서에도 바뀐 이름으로 나와요.' : '만들고 나면 바로 목장원을 넣을 수 있어요.'}
-        </p>
-      )}
+      ) : null}
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>
           취소

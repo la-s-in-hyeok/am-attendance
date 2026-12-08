@@ -746,9 +746,6 @@ function BarnabasList({
         바나바 현황
         <span className="tabular rounded-full bg-present2-soft px-2 py-0.5 text-[13px] font-bold text-present2-ink">{count}명</span>
       </h3>
-      <p className="mb-2.5 text-[13px] leading-snug text-ink-3">
-        등록한 주가 출석 1주예요. 바나바 교육을 받은 주만큼 바나바를 올려 주세요. 명단 인원은 총 출석에 더해져요.
-      </p>
 
       {legacy && (
         <div className="mb-2.5 rounded-2xl border border-dashed border-line bg-hover px-4 py-3 md:max-w-xl">

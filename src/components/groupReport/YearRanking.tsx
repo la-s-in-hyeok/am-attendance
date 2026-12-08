@@ -131,9 +131,6 @@ export function YearRanking({ year, groups, refreshKey }: { year: number; groups
               ))}
             </ol>
           </Card>
-          <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-            한 목장이라도 보고서를 낸 주를 세요. 낸 주가 같으면 같은 순위예요. 줄의 한 칸이 보고서를 받은 한 주예요.
-          </p>
         </>
       )}
     </section>

@@ -38,7 +38,6 @@ export function HomeScreenHelpSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet open onClose={onClose} title="홈 화면에 추가하기">
-      <p className="mb-4 text-[15px] leading-relaxed text-ink-2">홈 화면에 추가하면 앱처럼 아이콘을 눌러 바로 열 수 있어요.</p>
       <div className="space-y-3">
         <Steps
           title="아이폰 (사파리)"

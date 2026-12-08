@@ -47,7 +47,7 @@ export function RosterSyncSheet({ onClose }: { onClose: () => void }) {
     try {
       const parsed = await parseRosterWorkbook(f)
       if (parsed.length === 0) {
-        toast("이 파일에서 명단을 찾지 못했어요. '목장명' 머리글이 있는 출석부 파일인지 확인해 주세요.", 'error')
+        toast("명단을 찾지 못했어요. A열에 '목장' 머리글이 있는 출석부인지 확인해 주세요.", 'error')
         setSheets(null)
       } else {
         setSheets(parsed)
@@ -91,10 +91,7 @@ export function RosterSyncSheet({ onClose }: { onClose: () => void }) {
       />
       {!sheets ? (
         <>
-          <p className="mb-4 text-[15px] leading-relaxed text-ink-2">
-            목장 개편이나 목장원 조정을 한 엑셀 출석부(.xlsx)를 고르면, 앱의 목장·목장원·목자/총무를 그 파일과 똑같이 맞춰요. 바꾸기 전에 무엇이
-            바뀌는지 먼저 보여 드려요.
-          </p>
+          <p className="mb-4 text-[15px] leading-relaxed text-ink-2">엑셀 출석부(.xlsx)를 고르면 바뀌는 것을 먼저 보여 줘요.</p>
           <Button size="lg" className="w-full" icon="sheet" disabled={reading} onClick={() => fileRef.current?.click()}>
             {reading ? '파일 읽는 중…' : '엑셀 파일 고르기'}
           </Button>
@@ -104,7 +101,7 @@ export function RosterSyncSheet({ onClose }: { onClose: () => void }) {
           <p className="truncate text-[13px] font-semibold text-ink-3">{fileName}</p>
           {sheets.length > 1 && (
             <label className="mt-2 block">
-              <span className="mb-1.5 block text-sm font-medium text-ink-2">어느 시트의 명단으로 맞출까요? (보통 맨 앞 = 가장 최근)</span>
+              <span className="mb-1.5 block text-sm font-medium text-ink-2">시트 고르기</span>
               <select
                 className="h-12 w-full rounded-2xl border border-line bg-hover px-4 font-semibold outline-none transition focus:border-brand focus:bg-surface"
                 value={picked}
@@ -120,10 +117,18 @@ export function RosterSyncSheet({ onClose }: { onClose: () => void }) {
             </label>
           )}
           {plan && <PlanView plan={plan} />}
+          {sheet && sheet.dupes.length > 0 && (
+            <div className="mt-3">
+              <Block title="두 목장에 다 있는 이름 · 그대로 맞추면 두 사람이 돼요" items={sheet.dupes} tone="warn" />
+            </div>
+          )}
+          {sheet && sheet.skipped.length > 0 && (
+            <div className="mt-3">
+              <Block title="괄호 안 이름 (명단에 안 넣어요)" items={sheet.skipped} />
+            </div>
+          )}
           {plan && !plan.same && started && (
-            <p className="mt-3 text-[13px] leading-snug text-ink-3">
-              {labelDay(base)} 출석부는 이미 완료했거나 고치는 중인 목장이 있어서, 보고한 숫자가 바뀌지 않게 {labelDay(from)} 출석부부터 바꿔요.
-            </p>
+            <p className="mt-3 text-[13px] leading-snug text-ink-3">{labelDay(base)} 출석은 이미 시작해서 {labelDay(from)}부터 바꿔요.</p>
           )}
           <div className="mt-5 flex gap-2">
             <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => fileRef.current?.click()}>
@@ -143,25 +148,24 @@ function PlanView({ plan }: { plan: RosterSyncPlan }) {
   if (plan.same) {
     return (
       <p className="mt-4 rounded-2xl bg-muted px-4 py-3 text-[15px] text-ink-2">
-        앱 명단이 이미 이 시트와 똑같아요 (목장 {plan.groupCount}개, {plan.memberCount}명).
+        이미 똑같아요 (목장 {plan.groupCount}개, {plan.memberCount}명).
       </p>
     )
   }
   return (
     <div className="mt-4 space-y-3">
       <p className="text-[15px] leading-relaxed text-ink-2">
-        맞추면 목장 <b>{plan.groupCount}개</b>, 목장원 <b>{plan.memberCount}명</b>이 돼요. <b>{labelDay(plan.from)}</b> 출석부부터 바뀌고, 그 전
-        출석부와 지난 기록은 그대로예요.
+        목장 <b>{plan.groupCount}개</b> · <b>{plan.memberCount}명</b> · <b>{labelDay(plan.from)}</b>부터
       </p>
       <Block title="새로 생기는 목장" items={plan.newGroups} />
-      <Block title="다시 쓰는 목장 (삭제했던 목장)" items={plan.revivedGroups} />
-      <Block title="삭제되는 목장 (지난 기록은 남아요)" items={plan.archive.map((g) => g.name)} tone="warn" />
+      <Block title="다시 쓰는 목장" items={plan.revivedGroups} />
+      <Block title="삭제되는 목장" items={plan.archive.map((g) => g.name)} tone="warn" />
       <Block title="목장 이동" items={plan.moved.map((m) => `${m.member.name}: ${m.fromGroup} → ${m.toGroup}`)} />
       <Block title="새로 들어오는 사람" items={plan.added.map((a) => `${a.name} (${a.group})`)} />
       <Block title="다시 명단에 넣는 사람" items={plan.revived.map((a) => `${a.name} (${a.group})`)} />
       <Block title="이름이 바뀌는 사람" items={plan.renamed.map((r) => `${r.member.name} → ${r.newName}`)} />
       <Block title="목자·총무 바뀜" items={plan.roles.map((r) => `${r.member.name} (${r.group}): ${roleLabel(r.from)} → ${roleLabel(r.to)}`)} />
-      <Block title="명단에서 빠지는 사람 (지난 기록은 남아요)" items={plan.removed.map((r) => `${r.name} (${r.group})`)} tone="warn" />
+      <Block title="빠지는 사람" items={plan.removed.map((r) => `${r.name} (${r.group})`)} tone="warn" />
     </div>
   )
 }

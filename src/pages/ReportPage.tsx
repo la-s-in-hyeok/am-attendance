@@ -103,14 +103,7 @@ export function ReportPage() {
         />
 
         {view === 'absence' ? (
-          <AbsencePanel
-            date={date}
-            week={week}
-            totals={totals}
-            note={note}
-            report={absence}
-            onPrint={print}
-          />
+          <AbsencePanel date={date} report={absence} onPrint={print} />
         ) : (
           <SheetPanel date={date} week={week} totals={totals} note={note} sheet={sheet} onPrint={print} />
         )}

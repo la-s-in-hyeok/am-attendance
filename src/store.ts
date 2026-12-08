@@ -185,7 +185,7 @@ interface State {
   // 목장 완료 / 수정 — 성공하면 true
   /**
    * 완료 (수정 중이면 '수정 완료'). 성공하면 다른 기기에 알린다:
-   * "OO목장 출석체크 완료했습니다" / "OO목장 수정있어요!!!!!!"
+   * "OO목장 출석체크 완료했습니다" (수정 완료는 알리지 않아요)
    */
   completeGroup(groupId: string, date?: ISODate): Promise<boolean>
   /** 완료한 목장을 다시 고칠 수 있게 (수정 중) */
@@ -826,10 +826,13 @@ export const useStore = create<State>((set, get) => {
         const age = Date.now() - new Date(result.day.doneAt).getTime()
         if (age >= 0 && age < 2 * 60_000) kind = result.day.editCount > 0 ? 'edited' : 'done'
       }
-      if (kind) {
+      // 수정 완료는 알리지 않아요 (2026-12-08 결정: 출석체크 완료 알림만)
+      if (kind === 'edited') {
+        get().toast('수정 완료!', 'success')
+      } else if (kind) {
         const group = get().groups.find((g) => g.id === groupId)?.name ?? ''
         void announce({ kind, group, groupId, date: d, n: result.day?.editCount ?? 0 })
-        get().toast(kind === 'edited' ? '수정 완료! 모두에게 알렸어요' : '완료! 모두에게 알렸어요', 'success')
+        get().toast('완료! 모두에게 알렸어요', 'success')
       } else if (before === 'done') {
         get().toast('이미 완료된 목장이에요', 'info')
       }

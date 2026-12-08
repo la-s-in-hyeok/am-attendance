@@ -8,7 +8,6 @@ import { MemberSheet } from '../components/manage/MemberSheet'
 import { RemovedSection } from '../components/manage/RemovedSection'
 import { SeedImportCard } from '../components/manage/SeedImportCard'
 import { SettingsSection } from '../components/manage/SettingsSection'
-import { StorageSection } from '../components/manage/StorageSection'
 import { ViewingDateNotice } from '../components/manage/parts'
 import { useBackClose } from '../components/manage/useManage'
 
@@ -67,7 +66,6 @@ export function ManagePage() {
       )}
 
       <RemovedSection />
-      <StorageSection />
       <SettingsSection />
 
       {adding && (

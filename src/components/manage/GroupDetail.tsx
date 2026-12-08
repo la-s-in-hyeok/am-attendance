@@ -93,7 +93,6 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
             </Card>
           ) : (
             <>
-              <p className="mb-2 px-1 text-[13px] text-ink-3">이름을 누르면 수정·역할·목장 이동·빼기를 할 수 있어요.</p>
               <ListCard>
                 {current.map((m) => {
                   const later = m.joinedOn > date
@@ -132,7 +131,7 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
         <section className="mt-8 lg:col-start-1 lg:row-start-2">
           <SectionTitle>목장 정리</SectionTitle>
           <ListCard>
-            <MenuRow icon="trash" danger title="목장 삭제" sub="목록에서 없애요. 지난 출석 기록은 남아요" onClick={() => setDeleting(true)} />
+            <MenuRow icon="trash" danger title="목장 삭제" onClick={() => setDeleting(true)} />
           </ListCard>
         </section>
       </div>

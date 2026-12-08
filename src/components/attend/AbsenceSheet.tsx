@@ -186,7 +186,6 @@ export function AbsenceSheet({ memberId, date, onClose }: Props) {
                 className="h-12 w-full rounded-2xl border border-line bg-hover px-4 outline-none transition placeholder:text-ink-3 focus:border-brand focus:bg-surface"
               />
             </label>
-            <p className="mt-1.5 text-[13px] text-ink-3">메모를 적고 위에서 타지나 연락두절을 누르면 함께 저장돼요.</p>
           </div>
         ) : (
           <button

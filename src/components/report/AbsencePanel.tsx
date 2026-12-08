@@ -1,19 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { GroupWeek, WeekTotals } from '../../lib/compute'
-import type { GroupDayState, ISODate, WeekNote } from '../../lib/types'
-import { allReportText, groupReportText, type AbsenceReport } from '../../lib/report'
+import type { GroupDayState, ISODate } from '../../lib/types'
+import type { AbsenceReport } from '../../lib/report'
 import { groupDayKey, useStore } from '../../store'
 import { Card, Empty, Icon } from '../ui'
 import { Postmark } from '../mail'
 import { labelDot } from '../../lib/dates'
 import { AirmailEdge, LetterField } from './letter'
 import { ActionTile } from './ActionTile'
-import { CopyButton, ShareButton } from './CopyShareButtons'
 import { GroupReportSheet } from './GroupReportSheet'
 import { StatusGrid } from './StatusGrid'
-import { canShare } from './share'
-import { useCopyShare } from './useCopyShare'
 import type { PrintLayout } from './PrintView'
 
 type Busy = 'xlsx' | 'docx' | null
@@ -24,21 +20,14 @@ const onSheetEntry = () => (history.state as { amSheet?: number } | null)?.amShe
 /**
  * 목장심방 현황: 목장별로 출석자 / 결석자 / 기타(사유: 타지역·연락두절·기타)
  * - 엑셀·Word 받기, 인쇄(PDF) — 항상 전체 목장
- * - 목장 칸: 출석체크 완료했는지 한눈에. 누르면 그 목장 보고 (글 복사·공유, 체크하러 가기)
- * - 글 복사하기 — 전체 보고 글을 임원 단톡방에 붙여 넣기
+ * - 목장 칸: 출석체크 완료했는지 한눈에. 누르면 그 목장 보고 (체크하러 가기)
  */
 export function AbsencePanel({
   date,
-  week,
-  totals,
-  note,
   report,
   onPrint,
 }: {
   date: ISODate
-  week: GroupWeek[]
-  totals: WeekTotals
-  note: WeekNote | undefined
   report: AbsenceReport
   onPrint: (layout: PrintLayout) => void
 }) {
@@ -59,12 +48,6 @@ export function AbsencePanel({
 
   const stateOf = (groupId: string): GroupDayState | undefined => groupDays[groupDayKey(date, groupId)]?.state
 
-  const text = useMemo(() => allReportText(date, week, totals, note), [date, week, totals, note])
-  const groupText = useMemo(() => {
-    const gw = openId ? week.find((w) => w.group.id === openId) : undefined
-    return gw ? groupReportText(date, gw) : ''
-  }, [openId, date, week])
-  const { copied, copy, share } = useCopyShare(text)
 
   async function download(kind: 'xlsx' | 'docx') {
     if (busy) return
@@ -140,11 +123,6 @@ export function AbsencePanel({
         <div className="relative px-4 pt-1.5 pb-4 sm:px-5">
           <Postmark top={date.slice(0, 4)} bottom={labelDot(date)} size={54} className="absolute top-3 right-4 sm:right-5" />
           <div className="pr-[64px]">
-            <LetterField label="받는 곳">
-              <p className="text-[14px] font-medium text-ink-2">
-                단톡방 <span className="text-[13px] whitespace-nowrap text-ink-3">· 아래 ‘글 복사하기’</span>
-              </p>
-            </LetterField>
             <LetterField label="제목">
               <h2 className="text-[16px] leading-snug font-extrabold tracking-tight">{report.title}</h2>
             </LetterField>
@@ -170,25 +148,10 @@ export function AbsencePanel({
       <GroupReportSheet
         g={opened}
         state={opened ? stateOf(opened.group.id) : undefined}
-        text={groupText}
         onClose={() => setOpenId(null)}
         onCheck={goCheck}
       />
 
-      {/*
-        글 복사·공유
-        - 휴대폰: 아래 탭 바로 위에 화면 폭 가득한 띠 (양옆 여백은 본문 여백만큼 밖으로)
-        - PC: 띠 없이 오른쪽 아래에 알맞은 크기로
-      */}
-      <div className="kb-hide sticky bottom-[var(--nav-space)] z-10 mt-4 mr-[calc(-1*max(1rem,env(safe-area-inset-right)))] ml-[calc(-1*max(1rem,env(safe-area-inset-left)))] flex gap-2.5 border-t border-line bg-bg/95 py-3 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-xl md:pointer-events-none md:bottom-6 md:mx-0 md:justify-end md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
-        <CopyButton
-          copied={copied}
-          className="pointer-events-auto flex-1 md:min-w-64 md:flex-none"
-          onClick={() => void copy()}
-          title="전체 보고 글 복사"
-        />
-        {canShare() && <ShareButton className="pointer-events-auto md:shadow-[var(--shadow-card)]" onClick={() => void share()} />}
-      </div>
     </div>
   )
 }

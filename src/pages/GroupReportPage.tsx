@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useActiveGroups } from '../hooks'
-import { Button, Card, Confirm, Empty, Icon, PageHeader, WeekSwitcher } from '../components/ui'
+import { Button, Card, Confirm, Empty, PageHeader, WeekSwitcher } from '../components/ui'
 import { mergeKey, useGroupReports, type MergePart } from '../components/groupReport/useGroupReports'
 import { GroupSheet } from '../components/groupReport/GroupSheet'
 import { ClosedLetter, CloseAction } from '../components/groupReport/ReportBar'
@@ -147,12 +147,6 @@ export function GroupReportPage() {
           )}
           {expired && <p className="mt-3 px-1 text-[13px] leading-relaxed text-ink-3">2주가 지난 주예요. 제출 현황만 볼 수 있어요.</p>}
           {!locked && <CloseAction date={date} groups={groups} missing={missing} submitted={parts.length} order={parts.map((p) => p.label)} />}
-          <p className="mt-4 flex items-start gap-1.5 px-1 text-[13px] leading-relaxed text-ink-3">
-            <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
-            <span>
-              보고서는 낸 사람(올린 휴대폰)만 열어 볼 수 있어요. 마감·합친 PDF는 보고서 담당만 할 수 있어요.
-            </span>
-          </p>
           <YearRanking year={Number(date.slice(0, 4))} groups={groups} refreshKey={`${date}|${partsKey}`} />
         </>
       )}

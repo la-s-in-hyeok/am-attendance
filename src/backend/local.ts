@@ -286,7 +286,7 @@ function localStorageUsage(): StorageUsage {
 const storageFullError = () =>
   new LocalError(
     'conflict',
-    "보관함이 거의 다 차서 지금은 새로 올릴 수 없어요. 보고서 담당이 관리 탭의 '보관함'에서 팀별보고서를 따로 저장하고 비우면 다시 올릴 수 있어요.",
+    "보관함이 거의 다 차서 지금은 새로 올릴 수 없어요. 회장에게 알려 주세요.",
     'storage_full',
   )
 

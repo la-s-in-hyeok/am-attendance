@@ -145,7 +145,7 @@ export function GateScreen({ status, onChanged }: { status: NotifyStatus; onChan
   let action: ReactNode = null
 
   if (status === 'default') {
-    body = <p>목장이 출석체크를 완료하면 모두에게 알림이 가요. 알림을 켜면 바로 쓸 수 있어요.</p>
+    body = <p>목장 출석체크가 끝나면 알림이 와요.</p>
     action = (
       <div className="space-y-3">
         <Button variant="yellow" size="lg" className="w-full" disabled={busy} onClick={() => void turnOn()}>

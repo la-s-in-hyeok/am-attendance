@@ -4,7 +4,7 @@ import type { Group } from '../../lib/types'
 import { removalDate, rosterChangeFrom } from '../../lib/roster'
 import { useActiveGroups } from '../../hooks'
 import { Button, Sheet } from '../ui'
-import { Bullets, Callout, GroupPicker, MenuRow, ViewingDateNotice } from './parts'
+import { Bullets, GroupPicker, MenuRow, ViewingDateNotice } from './parts'
 import { labelDay, weekdayRuleNote } from './lib'
 
 type View = 'start' | 'pick' | 'confirmMove' | 'confirmRemove'
@@ -149,19 +149,18 @@ export function GroupDeleteSheet({ group, onClose }: { group: Group; onClose: ()
       {view === 'start' && n > 0 && (
         <div className="anim-fade">
           <p className="mb-4 text-[15px] leading-relaxed text-ink-2">
-            {group.name} 목장을 삭제하려면 먼저 목장원을 정리해야 해요. 어떻게 할까요?
+            목장원 {n}명을 어떻게 할까요?
           </p>
           <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {others.length > 0 && (
               <MenuRow
                 icon="move"
                 title="모두 다른 목장으로 옮기고 삭제"
-                sub={`${n}명이 고른 목장으로 한꺼번에 옮겨져요`}
                 onClick={() => setView('pick')}
               />
             )}
-            <MenuRow icon="logout" title="모두 명단에서 빼고 삭제" sub="지난 출석 기록은 남아요" onClick={() => setView('confirmRemove')} />
-            <MenuRow icon="users" title="한 명씩 정리할게요" sub="목장원 이름을 눌러 옮기거나 뺄 수 있어요" onClick={onClose} />
+            <MenuRow icon="logout" title="모두 명단에서 빼고 삭제" onClick={() => setView('confirmRemove')} />
+            <MenuRow icon="users" title="한 명씩 정리할게요" onClick={onClose} />
           </div>
           <Button variant="secondary" className="mt-5 w-full" onClick={onClose}>
             취소
@@ -226,14 +225,9 @@ export function GroupDeleteSheet({ group, onClose }: { group: Group; onClose: ()
               </>,
               someRemoveLater && '그 주일이나 그 뒤에 이미 출석 기록이 있는 분은 마지막 기록 다음 주일부터 빠져요.',
               weekdayNote,
-              '지난 출석 기록과 보고서는 그대로 남아요.',
-              '빠진 분들은 ‘명단에서 뺀 사람’에 모여 있어서, 나중에 한 명씩 다시 넣을 수 있어요.',
             ]}
           />
           <ViewingDateNotice className="mt-3" />
-          <Callout tone="danger" icon="trash" className="mt-3">
-            교회를 떠나신 게 아니라면 ‘모두 다른 목장으로 옮기고 삭제’를 써 주세요.
-          </Callout>
           <div className="mt-5 flex gap-2">
             <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => setView('start')}>
               뒤로

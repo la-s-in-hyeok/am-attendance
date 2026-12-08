@@ -94,9 +94,6 @@ export function AddMemberInline({
           </Button>
         )}
       </form>
-      {name.trim() && (
-        <p className="anim-fade mt-1.5 px-1 text-[13px] text-ink-3">쉼표(,)로 나누면 여러 명을 한 번에 넣을 수 있어요.</p>
-      )}
     </div>
   )
 }

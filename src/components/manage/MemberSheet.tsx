@@ -236,7 +236,6 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
               <>
                 <b className="text-ink">지난 출석 기록은 그대로 남아요.</b> 보고서·통계에도 남아요.
               </>,
-              '마음이 바뀌면 관리 화면의 ‘명단에서 뺀 사람’에서 다시 넣을 수 있어요.',
             ]}
           />
           {removeLater ? (

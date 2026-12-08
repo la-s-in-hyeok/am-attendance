@@ -5,7 +5,6 @@ import { GroupDetail } from '../components/manage/GroupDetail'
 import { GroupNameSheet } from '../components/manage/GroupNameSheet'
 import { GroupsSection } from '../components/manage/GroupsSection'
 import { MemberSheet } from '../components/manage/MemberSheet'
-import { RemovedSection } from '../components/manage/RemovedSection'
 import { SeedImportCard } from '../components/manage/SeedImportCard'
 import { SettingsSection } from '../components/manage/SettingsSection'
 import { ViewingDateNotice } from '../components/manage/parts'
@@ -65,7 +64,6 @@ export function ManagePage() {
         <GroupsSection onOpen={openDetail} onAdd={() => setAdding(true)} onPickMember={setMemberId} />
       )}
 
-      <RemovedSection />
       <SettingsSection />
 
       {adding && (

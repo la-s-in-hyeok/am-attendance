@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { ROLE_LABEL, type AttendanceRecord, type Group, type Role } from '../../lib/types'
-import { addDays } from '../../lib/dates'
+import { addDays, labelMD } from '../../lib/dates'
 import { removalDate, rosterChangeFrom } from '../../lib/roster'
 import { Button, Segmented, Sheet, TextArea, TextField } from '../ui'
 import { Bullets, Callout, GroupPicker, MenuRow, RoleTag, SameNameNotice, ViewingDateNotice } from './parts'
@@ -151,7 +151,7 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
       {view === 'main' && (
         <div className="anim-fade">
           <p className="mb-4 text-[13px] text-ink-3">
-            {groupName} 목장 · {labelDay(member.joinedOn)} 출석부부터 있어요
+            {groupName} 목장 · {member.joinedOn.slice(0, 4)}년 {labelMD(member.joinedOn)} 출석부부터 있어요
           </p>
 
           <TextField label="이름" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
@@ -191,8 +191,7 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
             <MenuRow icon="logout" title="명단에서 빼기" onClick={() => setView('remove')} />
           </div>
 
-          <p className="mt-6 mb-2 px-1 text-[13px] font-bold text-danger">위험 구역</p>
-          <div className="overflow-hidden rounded-2xl border border-danger-line">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-danger-line">
             <MenuRow icon="trash" danger title="완전히 삭제" onClick={() => setView('purge')} />
           </div>
         </div>

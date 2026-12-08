@@ -169,6 +169,8 @@ interface State {
   addGroup(name: string): Promise<Group | null>
   updateGroup(group: Group): Promise<boolean>
   reorderGroups(orderedIds: string[]): Promise<boolean>
+  /** 한 목장 안 목장원 순서 (출석부·엑셀도 이 순서) */
+  reorderMembers(orderedIds: string[]): Promise<boolean>
   addMembers(groupId: string, names: string[], joinedOn?: ISODate): Promise<Member[]>
   updateMember(member: Member): Promise<boolean>
   /**
@@ -711,6 +713,20 @@ export const useStore = create<State>((set, get) => {
       })
       const undo = setRoster({ groups })
       return persist(() => get().backend.saveGroups(groups.filter((g) => orderedIds.includes(g.id))), undo)
+    },
+
+    async reorderMembers(orderedIds) {
+      const changed: Member[] = []
+      const members = get().members.map((m) => {
+        const i = orderedIds.indexOf(m.id)
+        if (i < 0 || m.order === i) return m
+        const next = { ...m, order: i }
+        changed.push(next)
+        return next
+      })
+      if (changed.length === 0) return true
+      const undo = setRoster({ members })
+      return persist(() => get().backend.saveMembers(changed), undo)
     },
 
     async addMembers(groupId, names, joinedOn) {

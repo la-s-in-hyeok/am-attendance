@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { compareMembers } from '../../lib/compute'
 import { useMyGroupId } from '../../lib/myGroup'
@@ -10,6 +10,7 @@ import { GroupNameSheet } from './GroupNameSheet'
 import { MemberSheet } from './MemberSheet'
 import { ListCard, MenuRow, RoleTag, SectionTitle, ViewingDateNotice } from './parts'
 import { labelDay } from './lib'
+import { useLongPressSort } from './useLongPressSort'
 
 /** 목장 하나의 목장원 관리 화면 */
 export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () => void }) {
@@ -25,6 +26,14 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
     () => members.filter((m) => m.groupId === groupId && m.removedOn === null).sort(compareMembers),
     [members, groupId],
   )
+
+  const reorderMembers = useStore((s) => s.reorderMembers)
+  const ids = useMemo(() => current.map((m) => m.id), [current])
+  const byId = useMemo(() => new Map(current.map((m) => [m.id, m])), [current])
+  // 목자·총무는 늘 맨 위라서 잡을 수 없어요
+  const canDrag = useCallback((id: string) => !byId.get(id)?.role, [byId])
+  const onDrop = useCallback((next: string[]) => void reorderMembers(next), [reorderMembers])
+  const sort = useLongPressSort(ids, canDrag, onDrop)
 
   // 삭제되었거나(다른 기기 포함) 없어지면 목록으로 돌아간다
   useEffect(() => {
@@ -94,14 +103,21 @@ export function GroupDetail({ groupId, onBack }: { groupId: string; onBack: () =
           ) : (
             <>
               <ListCard>
-                {current.map((m) => {
+                {sort.shown.map((id) => {
+                  const m = byId.get(id)
+                  if (!m) return null
                   const later = m.joinedOn > date
+                  const dragging = sort.dragId === m.id
                   return (
                     <button
                       key={m.id}
+                      ref={sort.rowRef(m.id)}
                       type="button"
                       onClick={() => setMemberId(m.id)}
-                      className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-hover active:bg-muted"
+                      {...sort.handlers(m.id)}
+                      className={`flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left transition select-none [-webkit-touch-callout:none] ${
+                        dragging ? 'relative z-10 scale-[1.02] bg-brand-soft shadow-[0_6px_18px_rgb(31_95_140/0.22)]' : 'hover:bg-hover active:bg-muted'
+                      }`}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">

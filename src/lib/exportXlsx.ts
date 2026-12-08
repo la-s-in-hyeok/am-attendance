@@ -1,6 +1,6 @@
 /**
  * 엑셀(.xlsx) 출석부 만들기 — 원래 쓰던 엑셀 출석부와 같은 모양
- * 시트 1 (예: '11.15'): 제목(A2:N3 병합) · 머리글 · 목장별 명단 · 새신자/방문/바나바 · 총 출석 · 범례
+ * 시트 1 (예: '11.15'): 제목(A2:N3 병합) · 머리글 · 목장별 명단 · 새신자/방문/바나바 · 총 출석
  *   1부 출석 = 노란 칸(FFFFD700), 2부 출석 = 민트 칸(FF9BE5C8) — 원래 엑셀과 같은 색
  * 시트 2 '출석 명단': 목장 | 이름 | 예배  +  오른쪽에 목장별 1부·2부 인원표
  * 시트 3 '결석 사유': 목장 | 이름 | 상태 | 사유
@@ -20,9 +20,7 @@ import {
   GRAND_TOTAL_NOTE,
   leadSplit,
   reportFileName,
-  SERVICE_COLOR_NAME,
   SERVICE_HEX,
-  SERVICES,
   type SheetCell,
   type SheetData,
 } from './report'
@@ -46,9 +44,6 @@ export const FILL = {
 
 /** 예배별 출석 칸: 1부 = FFFFD700(노랑), 2부 = FF9BE5C8(민트) */
 const SERVICE_FILL: Record<Service, string> = { 1: `FF${SERVICE_HEX[1]}`, 2: `FF${SERVICE_HEX[2]}` }
-
-/** '노랑: 1부 예배 / 민트: 2부 예배' */
-const LEGEND_TEXT = SERVICES.map((s) => `${SERVICE_COLOR_NAME[s]}: ${SERVICE_LABEL[s]} 예배`).join(' / ')
 
 const THIN: Partial<Excel.Border> = { style: 'thin', color: { argb: 'FF000000' } }
 export const BORDER: Partial<Excel.Borders> = { top: THIN, left: THIN, bottom: THIN, right: THIN }
@@ -172,18 +167,8 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
   // 얇은 테두리
   for (let y = 2; y <= last; y++) for (let x = 1; x <= 14; x++) ws.getCell(y, x).border = BORDER
 
-  // 범례 (한 줄 띄우고): 범례 | [1부 예배] | [2부 예배] | 노랑: 1부 예배 / 민트: 2부 예배 · 목장원 30/40명 출석
-  // (출석부에는 숫자만: 1부·2부 인원은 나누지 않는다)
-  ws.getRow(last + 1).height = 6
-  const L = last + 2
-  ws.getRow(L).height = 20
-  put(ws, L, 1, '범례', { bold: true, size: 9 })
-  SERVICES.forEach((s, i) => put(ws, L, 2 + i, `${SERVICE_LABEL[s]} 예배`, { bold: true, size: 9, fill: SERVICE_FILL[s] }))
-  for (let x = 1; x <= 3; x++) ws.getCell(L, x).border = BORDER
-  ws.mergeCells(L, 4, L, 14)
-  put(ws, L, 4, `${LEGEND_TEXT}   ·   목장원 ${sheet.memberPresent}/${sheet.memberTotal}명 출석`, { size: 9, align: 'left' })
-
-  ws.pageSetup.printArea = `A1:N${L}`
+  // 범례 줄은 넣지 않아요 (2026-12-09 결정: 다 아는 내용)
+  ws.pageSetup.printArea = `A1:N${last}`
 }
 
 /** 출석 명단: 목장 | 이름 | 예배, 오른쪽(E~I)에 목장별 1부·2부 인원 */
@@ -242,8 +227,6 @@ function buildAttendeeSheet(wb: Excel.Workbook, week: GroupWeek[]) {
   }
   ;['합계', sum.total, sum.service1, sum.service2, sum.present].forEach((v, i) => put(ws, y, 5 + i, v, { bold: true, fill: FILL.title }))
   for (let yy = 1; yy <= y; yy++) for (let x = 5; x <= 9; x++) ws.getCell(yy, x).border = BORDER
-  put(ws, y + 2, 5, LEGEND_TEXT, { size: 9, align: 'left' })
-  ws.mergeCells(y + 2, 5, y + 2, 9)
 }
 
 function buildAbsenceSheet(wb: Excel.Workbook, week: GroupWeek[]) {

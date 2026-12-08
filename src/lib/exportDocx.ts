@@ -1,6 +1,6 @@
 /**
  * Word(.docx) 출석부 만들기
- * - 1쪽(A4 가로): 엑셀과 같은 모양의 출석부 표 (1부 출석 = 노랑 FFD700, 2부 출석 = 민트 9BE5C8) + 범례
+ * - 1쪽(A4 가로): 엑셀과 같은 모양의 출석부 표 (1부 출석 = 노랑 FFD700, 2부 출석 = 민트 9BE5C8)
  * - 2쪽부터(A4 세로): 목장별 출결 현황 (단톡방 보고 글 형식, 온 사람은 1부·2부로 나눠서)
  *
  * 이 파일은 화면에서 동적으로 불러온다 (docx 라이브러리가 커서 따로 나뉜다).
@@ -26,7 +26,6 @@ import {
 } from 'docx'
 import type { GroupWeek, WeekTotals } from './compute'
 import type { ISODate, Service, WeekNote } from './types'
-import { SERVICE_LABEL } from './types'
 import { labelFull } from './dates'
 import {
   buildSheet,
@@ -38,9 +37,7 @@ import {
   groupReport,
   groupReportLines,
   reportFileName,
-  SERVICE_COLOR_NAME,
   SERVICE_HEX,
-  SERVICES,
   summaryLines,
   type ReportLine,
   type SheetBlock,
@@ -128,28 +125,6 @@ function nameSize(name: string, col: number): number {
   // 칸 폭 (twip → pt) − 좌우 여백, 글꼴 차이를 생각해 8% 여유
   const width = ((COLS[col] - CELL_PAD * 2) / 20) * 0.92
   return Math.max(5, Math.floor(fitNameSize(name, width, 9) * 2) / 2)
-}
-
-/** 범례 줄: [1부 예배] [2부 예배]  노랑: 1부 예배 / 민트: 2부 예배 · 목장원 30/40명 출석 (출석부에는 1부·2부 인원을 나누지 않는다) */
-function legendParagraph(sheet: SheetData): Paragraph {
-  const size = 17
-  const children: TextRun[] = []
-  for (const s of SERVICES) {
-    children.push(
-      new TextRun({ text: `\u00A0${SERVICE_LABEL[s]} 예배\u00A0`, bold: true, shading: shade(SERVICE_FILL[s]), size, font: FONT }),
-      new TextRun({ text: '\u00A0\u00A0', size, font: FONT }),
-    )
-  }
-  const legend = SERVICES.map((s) => `${SERVICE_COLOR_NAME[s]}: ${SERVICE_LABEL[s]} 예배`).join(' / ')
-  children.push(
-    new TextRun({
-      text: `${legend}   ·   목장원 ${sheet.memberPresent}/${sheet.memberTotal}명 출석`,
-      size,
-      font: FONT,
-      color: COLOR.muted,
-    }),
-  )
-  return new Paragraph({ spacing: { before: 120 }, children })
 }
 
 /** 목장 이름 줄 하나의 높이 (twip) */
@@ -442,7 +417,7 @@ export async function buildDocx(date: ISODate, week: GroupWeek[], totals: WeekTo
             margin: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
           },
         },
-        children: [sheetTable(sheet), legendParagraph(sheet)],
+        children: [sheetTable(sheet)],
       },
       {
         properties: {

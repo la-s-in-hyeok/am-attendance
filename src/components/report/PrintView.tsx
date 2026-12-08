@@ -5,7 +5,6 @@ import { labelFull } from '../../lib/dates'
 import { absenceTitle, fileStamp, type AbsenceReport, type SheetData } from '../../lib/report'
 import { AbsencePrint } from './AbsencePrint'
 import { SheetTable } from './SheetTable'
-import { ServiceLegend } from './ServiceBits'
 
 /** 무엇을 인쇄할지: 전체 출석부 / 목장심방 현황 (둘 다 A4 가로) */
 export type PrintLayout = { kind: 'all' } | { kind: 'absence' }
@@ -81,11 +80,7 @@ function AllSheet({ sheet, date }: { sheet: SheetData; date: ISODate }) {
   return (
     <div>
       <SheetTable sheet={sheet} variant="print" title={sheet.title} />
-      <div className="mt-[2.5mm] flex items-center justify-between gap-[4mm] text-[8pt] text-[#444]">
-        <span className="inline-flex flex-wrap items-center gap-x-[3mm]">
-          <ServiceLegend variant="print" className="font-semibold text-black" />
-          <span>{`목장원 ${sheet.memberPresent}/${sheet.memberTotal}명 출석`}</span>
-        </span>
+      <div className="mt-[2.5mm] flex items-center justify-end gap-[4mm] text-[8pt] text-[#444]">
         <span className="shrink-0">{labelFull(date)} · AM청년회 출석부</span>
       </div>
     </div>

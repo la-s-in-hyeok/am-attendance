@@ -64,15 +64,18 @@ export function useLongPressSort(ids: string[], canDrag: (id: string) => boolean
     }
   }, [])
 
-  const stop = useCallback((commit: boolean) => {
+  /** blockClick: 손을 뗀 곳이 목록 줄 위라서 곧 눌림(click)이 올 때만 그 한 번을 막는다 */
+  const stop = useCallback((commit: boolean, blockClick = false) => {
     const st = s.current
     clearTimeout(st.timer)
     cancelAnimationFrame(st.raf)
     st.detach?.()
     st.detach = null
     if (st.id) {
-      st.blockClick = true
-      setTimeout(() => (s.current.blockClick = false), 600)
+      if (blockClick) {
+        st.blockClick = true
+        setTimeout(() => (s.current.blockClick = false), 600)
+      }
       const { ids: now, onDrop: drop } = latest.current
       if (commit && st.order) {
         // 끄는 동안 다른 기기에서 명단이 바뀌었으면 맞춰서: 없어진 사람은 빼고, 새로 온 사람은 뒤에
@@ -110,7 +113,10 @@ export function useLongPressSort(ids: string[], canDrag: (id: string) => boolean
       st.y = e.clientY
       place()
     }
-    const up = () => stop(true)
+    const up = (e: PointerEvent) => {
+      const t = e.target as Node | null
+      stop(true, !!t && [...rows.current.values()].some((el) => el.contains(t)))
+    }
     const cancel = () => stop(false)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)

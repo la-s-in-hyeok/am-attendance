@@ -4,13 +4,12 @@ import { useWeek } from '../../hooks'
 import { Button, Card, Empty, Icon, PageHeader, SyncBadge, WeekSwitcher } from '../ui'
 import { NotifyButton } from '../notify/NotifyButton'
 import { AttendSectionTabs } from '../AttendSectionTabs'
-import { SummaryCard } from './SummaryCard'
+import { NotesButton, SummaryCard } from './SummaryCard'
 import { MemberSearch } from './MemberSearch'
 import { GroupCard, staffLine } from './GroupCard'
 import { WeekNoteSheet } from './WeekNoteSheet'
 import { EnvelopeIcon } from '../mail'
 import { useMyGroupId } from '../../lib/myGroup'
-import type { NoteSection } from './WeekNoteEditor'
 
 /** 목장에 들어갔다 나오면 보던 자리로 돌아오기 위한 스크롤 위치 */
 let returnScrollY: number | null = null
@@ -22,8 +21,8 @@ export function AttendOverview() {
   const setTab = useStore((s) => s.setTab)
   const groupDays = useStore((s) => s.groupDays)
   const myGroupId = useMyGroupId()
-  /** 새신자·방문 창 (어느 칸을 눌러 열었는지) */
-  const [notes, setNotes] = useState<NoteSection | null>(null)
+  /** 새신자·방문·바나바 창 */
+  const [notes, setNotes] = useState(false)
 
   useLayoutEffect(() => {
     if (returnScrollY !== null) {
@@ -39,8 +38,8 @@ export function AttendOverview() {
     },
     [openGroup],
   )
-  const openNotes = useCallback((section: NoteSection) => setNotes(section), [])
-  const closeNotes = useCallback(() => setNotes(null), [])
+  const openNotes = useCallback(() => setNotes(true), [])
+  const closeNotes = useCallback(() => setNotes(false), [])
 
   const cards = useMemo(
     () => week.map((gw) => ({ gw, staff: staffLine(gw), dayState: groupDays[groupDayKey(date, gw.group.id)]?.state })),
@@ -82,7 +81,7 @@ export function AttendOverview() {
           </Card>
         ) : (
           <>
-            <SummaryCard totals={totals} onOpenNotes={openNotes} />
+            <SummaryCard totals={totals} />
 
             <MemberSearch week={week} date={date} />
 
@@ -125,11 +124,13 @@ export function AttendOverview() {
                 </div>
               </section>
             </Card>
+
+            <NotesButton totals={totals} onOpen={openNotes} />
           </>
         )}
       </div>
 
-      <WeekNoteSheet date={date} open={notes !== null} section={notes ?? undefined} onClose={closeNotes} />
+      <WeekNoteSheet date={date} open={notes} onClose={closeNotes} />
     </div>
   )
 }

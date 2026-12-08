@@ -3,14 +3,12 @@ import { pct, rate } from '../../lib/compute'
 import { Card, Icon } from '../ui'
 import { AirmailEdge } from '../report/letter'
 import { absentOf, AttendBar, BAR_DOT } from './AttendBar'
-import type { NoteSection } from './WeekNoteEditor'
 
 /**
  * 그 주일 전체 요약 (편지 봉투처럼 위에 항공 우편 빗금): 총 출석(목장원 + 새신자 + 방문 + 바나바), 목장원 출석률,
  * 1부·2부·결석·미확인 쌓인 막대와 범례.
- * 아래 새신자·방문·바나바 칸을 누르면 적는 창이 그 자리로 열린다
  */
-export function SummaryCard({ totals, onOpenNotes }: { totals: WeekTotals; onOpenNotes: (section: NoteSection) => void }) {
+export function SummaryCard({ totals }: { totals: WeekTotals }) {
   const r = rate(totals.present, totals.total)
   const allChecked = totals.total > 0 && totals.unchecked === 0
   const absent = absentOf(totals)
@@ -58,21 +56,6 @@ export function SummaryCard({ totals, onOpenNotes }: { totals: WeekTotals; onOpe
         </div>
       </Card>
 
-      {/* 새신자 · 방문 · 바나바 세 칸 (칸이 좁은 휴대폰에서는 아이콘을 뺀다) */}
-      <div className="@container">
-        <div className="grid grid-cols-3 gap-2 @min-[30rem]:gap-2.5">
-          <NoteTile
-            section="newcomers"
-            label="새신자"
-            count={totals.newcomers}
-            // 바나바 명단에도 있는 새신자는 바나바 칸에서 한 번만 세요 (칸 숫자를 더한 값과 총 출석이 다른 이유)
-            sub={totals.newcomers > totals.newcomersOnly ? `${totals.newcomers - totals.newcomersOnly}명은 바나바` : undefined}
-            onOpen={onOpenNotes}
-          />
-          <NoteTile section="visitors" label="방문" count={totals.visitors} onOpen={onOpenNotes} />
-          <NoteTile section="barnabas" label="바나바" count={totals.barnabas} onOpen={onOpenNotes} />
-        </div>
-      </div>
     </>
   )
 }
@@ -86,67 +69,24 @@ function LegendItem({ dot, label, value }: { dot: string; label: string; value: 
   )
 }
 
-type PersonKind = 'plus' | 'one' | 'pair'
-
-/** 사람 모양 (새신자는 + 가 붙고, 바나바는 두 사람) */
-function PersonIcon({ kind }: { kind: PersonKind }) {
-  const d =
-    kind === 'plus'
-      ? 'M10 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3.5 20a6.5 6.5 0 0113 0M19 8v6M16 11h6'
-      : kind === 'pair'
-        ? 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 6.5M18.5 14.2A6.5 6.5 0 0121.5 20'
-        : 'M12 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM5 20a7 7 0 0114 0'
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  )
-}
-
-const TILE: Record<NoteSection, { chip: string; icon: PersonKind }> = {
-  newcomers: { chip: 'bg-accent-soft text-accent-soft-ink', icon: 'plus' },
-  visitors: { chip: 'bg-brand-soft text-brand-ink', icon: 'one' },
-  barnabas: { chip: 'bg-present2-soft text-present2-ink', icon: 'pair' },
-}
-
-/** [아이콘 새신자 2명 (+)] — 흰 종이 칩. 누르면 새신자·방문·바나바 창이 그 칸 자리로 열린다 */
-function NoteTile({
-  section,
-  label,
-  count,
-  sub,
-  onOpen,
-}: {
-  section: NoteSection
-  label: string
-  count: number
-  /** 이름 옆 작은 설명 (예: '1명은 바나바') */
-  sub?: string
-  onOpen: (section: NoteSection) => void
-}) {
-  const t = TILE[section]
+/** 새신자 · 방문 · 바나바를 적는 버튼 하나 (목장 목록 아래). 누르면 적는 창이 열린다 */
+export function NotesButton({ totals, onOpen }: { totals: WeekTotals; onOpen: () => void }) {
   return (
     <button
       type="button"
-      onClick={() => onOpen(section)}
+      onClick={onOpen}
       aria-haspopup="dialog"
-      className="flex min-h-[56px] min-w-0 items-center gap-2 rounded-[18px] bg-surface py-2 pr-2 pl-3 text-left shadow-[var(--shadow-card)] transition hover:bg-hover active:scale-[0.98] max-[359px]:pl-2.5 @min-[30rem]:gap-2.5 @min-[30rem]:pr-2.5"
+      className="flex min-h-[56px] w-full items-center gap-3 rounded-[18px] bg-surface py-2 pr-3 pl-4 text-left shadow-[var(--shadow-card)] transition hover:bg-hover active:scale-[0.99]"
     >
-      {/* 세 칸이 좁을 때(휴대폰)는 숫자가 잘리지 않게 아이콘을 뺀다 */}
-      <span className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl @min-[30rem]:flex ${t.chip}`}>
-        <PersonIcon kind={t.icon} />
+      <span className="tabular min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-2">
+        새신자 <b className="font-bold text-ink">{totals.newcomers}</b>
+        <span className="mx-1.5 text-ink-3">·</span>
+        방문 <b className="font-bold text-ink">{totals.visitors}</b>
+        <span className="mx-1.5 text-ink-3">·</span>
+        바나바 <b className="font-bold text-ink">{totals.barnabas}</b>
       </span>
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate text-[12px] font-semibold text-ink-3">{label}</span>
-        <span className="tabular shrink-0 text-[17px] font-bold whitespace-nowrap text-ink">
-          {count}
-          <span className="ml-px text-[13px] font-semibold text-ink-2">명</span>
-        </span>
-        {sub && <span className="truncate text-[11px] font-medium text-ink-3">{sub}</span>}
-      </span>
-      {/* 그림처럼 연한 파랑 동그라미 + 파랑 더하기 */}
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
-        <Icon name="plus" size={16} strokeWidth={2.6} />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink">
+        <Icon name="plus" size={17} strokeWidth={2.6} />
       </span>
     </button>
   )

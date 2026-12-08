@@ -77,6 +77,8 @@ function useReportYear(year: number, refreshKey: string) {
 export function YearRanking({ year, groups, refreshKey }: { year: number; groups: Group[]; refreshKey: string }) {
   const { status, data, message, retry } = useReportYear(year, refreshKey)
   const myId = useMyGroupId()
+  /** 순위는 접어 두고 '펼치기'를 누르면 보여요 */
+  const [open, setOpen] = useState(false)
   const rank = useMemo(() => (data ? rankGroups(data, groups, currentSunday()) : null), [data, groups])
   /** 받은 주들(오래된 주부터)과 목장마다 낸 주 (순위와 같이 이번 주일까지만 세요) */
   const weekly = useMemo(() => {
@@ -95,15 +97,27 @@ export function YearRanking({ year, groups, refreshKey }: { year: number; groups
   }, [data])
 
   return (
-    <section aria-labelledby="gr-year" className="mt-7">
-      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-0.5">
+    <section aria-labelledby="gr-year" id="gr-year-body" className="mt-7">
+      <div className="mb-2.5 flex items-center justify-between gap-x-3 px-0.5">
         <h2 id="gr-year" className="inline-flex items-center gap-1.5 text-[16px] font-bold">
           <Icon name="trophy" size={18} className="text-accent" />
           {year}년 제출 순위
         </h2>
-        {rank && rank.weeks > 0 && <span className="tabular text-[13px] font-medium text-ink-3">보고서를 받은 {rank.weeks}주 기준</span>}
+        {open && rank && rank.weeks > 0 && (
+          <span className="tabular ml-auto text-[13px] font-medium text-ink-3">보고서를 받은 {rank.weeks}주 기준</span>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls="gr-year-body"
+          className="inline-flex h-9 shrink-0 items-center gap-1 self-center rounded-full px-3 text-[14px] font-semibold text-brand-ink transition hover:bg-brand-soft active:bg-brand-soft"
+        >
+          {open ? '접기' : '펼치기'}
+          <Icon name="chevronDown" size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
       </div>
-      {status === 'error' ? (
+      {!open ? null : status === 'error' ? (
         <Card className="flex items-center gap-3 p-4" role="alert">
           <p className="min-w-0 flex-1 text-[14px] font-semibold text-danger">{message}</p>
           <Button variant="secondary" size="sm" onClick={retry}>

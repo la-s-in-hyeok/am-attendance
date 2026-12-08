@@ -121,12 +121,9 @@ function AttachSlot({ onPick }: { onPick: () => void }) {
         </span>
         <Icon name="chevronRight" size={20} className="shrink-0 text-ink-3" />
       </button>
-      <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
-        한글(hwp·hwpx), 워드(docx), PDF, 사진을 고르면 PDF로 바꿔서 보내요. 마감 전에는 언제든 지우고 다시 보낼 수 있어요.
-      </p>
-      <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink-3">
+      <p className="mt-3 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink-3">
         <Icon name="lock" size={14} className="mt-[3px] shrink-0" />
-        낸 보고서는 낸 사람만 볼 수 있어요. 올린 휴대폰의 이 앱(홈 화면 앱이면 홈 화면 앱)에서 열어 주세요.
+        낸 보고서는 낸 사람만 볼 수 있어요.
       </p>
     </>
   )

@@ -254,9 +254,9 @@ function SenderHead({ group, file, fromHere, closed }: { group: Group; file: Rep
             <span className="min-w-0 text-[17px] leading-snug font-bold break-keep [overflow-wrap:anywhere]">{group.name} 목장</span>
             {isMine && <MineStamp />}
           </p>
-          <p className="tabular mt-0.5 text-[13px] leading-snug text-ink-3">
-            {file ? (when ? `${when}에 올림` : '보고서를 냈어요') : '아직 보내지 않았어요'}
-          </p>
+          {file && (
+            <p className="tabular mt-0.5 text-[13px] leading-snug text-ink-3">{when ? `${when}에 올림` : '보고서를 냈어요'}</p>
+          )}
         </div>
         {/* 낸 보고서 = 소인이 찍힌 편지 (꾸밈이라 화면 읽기에서는 아래 '제출됨'으로 읽어요) */}
         {file && day && <Postmark top={year} bottom={day} size={50} tone="ok" className="mr-1" />}

@@ -9,7 +9,7 @@ import { canShareFile, kstDateTime, mergedFileName } from './format'
 import { BigButton, PdfFileIcon, Spinner } from './mailParts'
 
 /**
- * 마감 전: [마감하고 한 통으로 받기] → 보고서 담당 비밀번호 (이미 넣었으면 건너뛰어요)
+ * 마감 전: [마감하기] → 보고서 담당 비밀번호 (이미 넣었으면 건너뛰어요)
  * → 안 낸 목장을 알려 주는 확인 창 → 마감하고 합치기
  */
 export function CloseAction({
@@ -38,13 +38,6 @@ export function CloseAction({
     missing.length > 0
       ? `아직 안 낸 목장 ${missing.length}곳: ${missing.map((g) => g.name).join(', ')}. 마감하면 이 목장들은 더 올릴 수 없어요. ${merge}`
       : `모든 목장이 냈어요. 마감하면 더 바꾸거나 지울 수 없어요. ${merge}`
-  const note =
-    submitted > 0
-      ? labels.length > 1
-        ? `받은 보고서 ${submitted}개를 ${first} → ${last} 순서로 PDF 한 권`
-        : `받은 보고서 ${submitted}개를 PDF 한 권으로`
-      : '아직 받은 보고서가 없어요'
-
   const run = async () => {
     if (busy) return
     setBusy(true)
@@ -61,8 +54,7 @@ export function CloseAction({
           disabled={busy}
           aria-busy={busy}
           icon={busy ? <Spinner light /> : <Icon name="lock" size={18} />}
-          title={busy ? '마감하는 중…' : submitted > 0 ? '마감하고 한 통으로 받기' : '마감하기'}
-          note={note}
+          title={busy ? '마감하는 중…' : '마감하기'}
         />
       </div>
       <PinSheet

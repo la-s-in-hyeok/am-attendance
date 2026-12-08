@@ -232,7 +232,7 @@ export function ComposeShortcut({ group, onOpen }: { group: Group; onOpen: () =>
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={`${group.name} 목장 보고서 보내기 (내 목장), 아직 보내지 않았어요`}
+      aria-label={`${group.name} 목장 보고서 보내기 (내 목장)`}
       onClick={onOpen}
       className="relative mb-3 flex w-full items-center gap-3 overflow-hidden rounded-[var(--radius-card)] bg-surface px-4 pt-[18px] pb-3.5 text-left shadow-[var(--shadow-card)] transition hover:bg-hover active:scale-[0.99]"
     >
@@ -241,7 +241,6 @@ export function ComposeShortcut({ group, onOpen }: { group: Group; onOpen: () =>
       <span className="min-w-0 flex-1" aria-hidden="true">
         {/* 320px 폭에서는 '보내기' 단추 때문에 한 줄에 다 안 들어가요: 줄이지 않고 줄을 바꿔요 */}
         <span className="block text-[16px] leading-snug font-bold break-keep [overflow-wrap:anywhere]">{group.name} 목장 보고서</span>
-        <span className="mt-0.5 block text-[13px] text-ink-3">아직 보내지 않았어요</span>
       </span>
       <span
         className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand px-4 text-[14px] font-bold text-white shadow-[0_4px_10px_rgb(42_118_173/0.25)] max-[359px]:w-10 max-[359px]:justify-center max-[359px]:px-0"

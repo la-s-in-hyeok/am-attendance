@@ -5,7 +5,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
  * - PdfFileIcon: 귀퉁이가 접힌 종이 + 빨간 'PDF' 띠 (첨부 카드 앞)
  * - AirmailEdge: 항공 우편 봉투의 빨강·파랑 빗금 테두리 (보낼 편지 위쪽)
  * - Chip: '✓ 제출됨' 같은 작은 알약
- * - BigButton: 큰 글 한 줄 + 작은 설명 한 줄 버튼 ('이대로 보내기', '마감하고 한 통으로 받기')
+ * - BigButton: 큰 글 한 줄 + 작은 설명 한 줄 버튼 ('이대로 보내기', '마감하기')
  */
 
 /** 첨부 PDF 그림. size = 높이(px) */

@@ -132,7 +132,6 @@ export function GroupDeleteSheet({ group, onClose }: { group: Group; onClose: ()
               <>
                 <b className="text-ink">지난 출석 기록과 보고서에는 그대로 남아요.</b>
               </>,
-              '실수로 지웠다면 관리 화면 아래 ‘삭제한 목장’에서 되살릴 수 있어요.',
             ]}
           />
           <div className="mt-5 flex gap-2">

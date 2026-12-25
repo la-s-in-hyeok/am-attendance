@@ -95,6 +95,8 @@ interface State {
   backend: Backend
   authed: boolean
   passcode: string | null
+  /** 회장 비밀번호로 들어왔는지 (명단·목장·백업 같은 시스템 기능을 보여 줄지) */
+  president: boolean
   /** 처음 데이터를 불러오는 중 */
   booting: boolean
   bootError: string | null
@@ -401,6 +403,7 @@ export const useStore = create<State>((set, get) => {
     backend: createBackend(),
     authed: false,
     passcode: null,
+    president: false,
     booting: false,
     bootError: null,
     groups: [],
@@ -467,7 +470,7 @@ export const useStore = create<State>((set, get) => {
       unsubscribe?.()
       unsubscribe = null
       clearTimers()
-      set({ authed: false, passcode: null, groups: [], members: [], records: {}, notes: {}, groupDays: {}, groupId: null, tab: 'attend', attendTab: 'attend', reportTab: 'groupReport' })
+      set({ authed: false, passcode: null, president: false, groups: [], members: [], records: {}, notes: {}, groupDays: {}, groupId: null, tab: 'attend', attendTab: 'attend', reportTab: 'groupReport' })
     },
 
     async changePasscode(current, next) {
@@ -498,7 +501,7 @@ export const useStore = create<State>((set, get) => {
       const noteMap: Record<ISODate, WeekNote> = {}
       for (const n of notes) noteMap[n.date] = n
       bump('status')
-      set({ groups: roster.groups, members: roster.members, records, notes: noteMap, groupDays: dayMap(days) })
+      set({ groups: roster.groups, members: roster.members, president: roster.president, records, notes: noteMap, groupDays: dayMap(days) })
 
       if (!unsubscribe) unsubscribe = backend.subscribe(onRemoteChange)
     },
@@ -520,7 +523,7 @@ export const useStore = create<State>((set, get) => {
       try {
         if (!scope || scope === 'roster') {
           const roster = await backend.fetchRoster()
-          if (fresh('roster')) set({ groups: roster.groups, members: roster.members })
+          if (fresh('roster')) set({ groups: roster.groups, members: roster.members, president: roster.president })
           else retry = true
         }
         if (!scope || scope === 'attendance' || scope === 'roster') {

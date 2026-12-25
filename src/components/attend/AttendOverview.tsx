@@ -19,6 +19,7 @@ export function AttendOverview() {
   const { date, week, totals } = useWeek()
   const openGroup = useStore((s) => s.openGroup)
   const setTab = useStore((s) => s.setTab)
+  const president = useStore((s) => s.president)
   const groupDays = useStore((s) => s.groupDays)
   const myGroupId = useMyGroupId()
   /** 새신자·방문·바나바 창 */
@@ -71,12 +72,16 @@ export function AttendOverview() {
         {week.length === 0 ? (
           <Card>
             <Empty title="아직 목장이 없어요">
-              관리 탭에서 목장과 목장원을 먼저 추가해 주세요.
-              <div className="mt-5">
-                <Button icon="settings" onClick={() => setTab('manage')}>
-                  관리 탭으로 가기
-                </Button>
-              </div>
+              {president && (
+                <>
+                  관리 탭에서 목장과 목장원을 먼저 추가해 주세요.
+                  <div className="mt-5">
+                    <Button icon="settings" onClick={() => setTab('manage')}>
+                      관리 탭으로 가기
+                    </Button>
+                  </div>
+                </>
+              )}
             </Empty>
           </Card>
         ) : (

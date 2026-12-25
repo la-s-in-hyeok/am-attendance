@@ -105,6 +105,9 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+button:disabled {
+  cursor: default;
+}
 
 input,
 textarea,

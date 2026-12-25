@@ -33,6 +33,7 @@ export function AbsencePanel({
 }) {
   const toast = useStore((s) => s.toast)
   const setTab = useStore((s) => s.setTab)
+  const president = useStore((s) => s.president)
   const openGroup = useStore((s) => s.openGroup)
   const groupDays = useStore((s) => s.groupDays)
   const [busy, setBusy] = useState<Busy>(null)
@@ -110,7 +111,7 @@ export function AbsencePanel({
   if (groups.length === 0) {
     return (
       <Card>
-        <Empty title="아직 목장원이 없어요">관리 탭에서 명단을 넣어 주세요</Empty>
+        <Empty title="아직 목장원이 없어요">{president && '관리 탭에서 명단을 넣어 주세요'}</Empty>
       </Card>
     )
   }

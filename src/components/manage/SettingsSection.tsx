@@ -15,9 +15,10 @@ import { useRosterSplit } from './useManage'
 
 type Open = null | 'myGroup' | 'sync' | 'reportPin' | 'help' | 'logout' | 'reset'
 
-/** 설정: 내 목장, 엑셀 명단, 목장보고서 담당 비밀번호, 백업, 홈 화면 추가, 로그아웃, 앱 정보 */
+/** 설정: 내 목장, (회장만) 엑셀 명단·목장보고서 담당 비밀번호·백업, 홈 화면 추가, 로그아웃, 앱 정보 */
 export function SettingsSection() {
   const mode = useStore((s) => s.backend.mode)
+  const president = useStore((s) => s.president)
   const logout = useStore((s) => s.logout)
   const toast = useStore((s) => s.toast)
   const groups = useStore((s) => s.groups)
@@ -53,15 +54,19 @@ export function SettingsSection() {
         <SectionTitle>설정</SectionTitle>
         <ListCard>
           <MyGroupRow onClick={() => setOpen('myGroup')} />
-          <MenuRow icon="sheet" title="엑셀 명단과 똑같이 맞추기" onClick={() => setOpen('sync')} />
-          <MenuRow icon="doc" title="목장보고서 담당 비밀번호" onClick={() => setOpen('reportPin')} />
-          <MenuRow
-            icon="download"
-            title="데이터 백업 받기"
-            sub={backingUp ? '만드는 중…' : undefined}
-            disabled={backingUp}
-            onClick={() => void backup()}
-          />
+          {president && (
+            <>
+              <MenuRow icon="sheet" title="엑셀 명단과 똑같이 맞추기" onClick={() => setOpen('sync')} />
+              <MenuRow icon="doc" title="목장보고서 담당 비밀번호" onClick={() => setOpen('reportPin')} />
+              <MenuRow
+                icon="download"
+                title="데이터 백업 받기"
+                sub={backingUp ? '만드는 중…' : undefined}
+                disabled={backingUp}
+                onClick={() => void backup()}
+              />
+            </>
+          )}
           <MenuRow icon="plus" title="홈 화면에 추가하는 방법" onClick={() => setOpen('help')} />
           <MenuRow icon="logout" title="로그아웃" onClick={() => setOpen('logout')} />
         </ListCard>
@@ -104,8 +109,8 @@ export function SettingsSection() {
       </div>
 
       <MyGroupSheet open={open === 'myGroup'} onClose={() => setOpen(null)} />
-      {open === 'sync' && <RosterSyncSheet onClose={() => setOpen(null)} />}
-      {open === 'reportPin' && <ReportPinSheet onClose={() => setOpen(null)} />}
+      {president && open === 'sync' && <RosterSyncSheet onClose={() => setOpen(null)} />}
+      {president && open === 'reportPin' && <ReportPinSheet onClose={() => setOpen(null)} />}
       {open === 'help' && <HomeScreenHelpSheet onClose={() => setOpen(null)} />}
       <Confirm
         open={open === 'logout'}

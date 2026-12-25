@@ -55,11 +55,13 @@ export function useBackClose(active: boolean, onClose: () => void): () => void {
 
   useEffect(() => {
     if (!active) return
-    history.pushState({ amManage: true }, '')
+    // 새로고침 전에 남은 기록과 헷갈리지 않게, 열 때마다 다른 표시를 붙인다
+    const token = `${Date.now()}-${Math.random()}`
+    history.pushState({ amManage: token }, '')
     pushed.current = true
     const onPop = () => {
       // 이 화면 위에 열린 바텀시트를 닫느라 생긴 '뒤로 가기'는 무시한다
-      if (history.state?.amManage) return
+      if (history.state?.amManage === token) return
       pushed.current = false
       onCloseRef.current()
     }
@@ -69,7 +71,7 @@ export function useBackClose(active: boolean, onClose: () => void): () => void {
       // 탭을 바꾸는 등 다른 방법으로 닫혔으면 쌓아 둔 기록을 치운다
       if (pushed.current) {
         pushed.current = false
-        if (history.state?.amManage) history.back()
+        if (history.state?.amManage === token) history.back()
       }
     }
   }, [active])

@@ -58,7 +58,7 @@ export function SeedImportCard({ onStartEmpty }: { onStartEmpty: () => void }) {
         toast(
           hasActive
             ? '다른 분이 먼저 명단을 넣어 두었어요. 그 명단을 보여 드릴게요'
-            : '이미 저장된 목장이 있어서 불러오지 않았어요. 아래 ‘삭제한 목장’에서 되살리거나, 빈 상태로 시작해 주세요',
+            : '이미 저장된 목장이 있어서 불러오지 않았어요. 빈 상태로 시작해 주세요',
           'info',
         )
       } else toast(`목장 ${res.groups}개, ${res.members}명을 불러왔어요`, 'success')

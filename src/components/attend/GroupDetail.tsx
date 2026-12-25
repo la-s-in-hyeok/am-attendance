@@ -18,6 +18,7 @@ import { useMyGroupId } from '../../lib/myGroup'
 /** 목장 하나의 출석 체크 화면 */
 export function GroupDetail({ groupId }: { groupId: string }) {
   const { date, week } = useWeek()
+  const president = useStore((s) => s.president)
   const gw = week.find((g) => g.group.id === groupId)
   const fallbackName = useStore((s) => s.groups.find((g) => g.id === groupId)?.name)
   const openGroup = useStore((s) => s.openGroup)
@@ -160,7 +161,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
 
           {gw.entries.length === 0 ? (
             <div className="rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-card)]">
-              <Empty title="이 주일 명단에 목장원이 없어요">아래에서 이름을 적어 새 가족을 추가해 주세요.</Empty>
+              <Empty title="이 주일 명단에 목장원이 없어요">{president && '아래에서 이름을 적어 새 가족을 추가해 주세요.'}</Empty>
             </div>
           ) : (
             <div className="@container">
@@ -181,7 +182,7 @@ export function GroupDetail({ groupId }: { groupId: string }) {
             </div>
           )}
 
-          {locked ? (
+          {!president ? null : locked ? (
             <button
               type="button"
               onClick={onLocked}

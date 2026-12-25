@@ -10,8 +10,6 @@ import { buzz, canSound, chime, unlockAudio } from './alertFx'
 
 /** 화면 위 알림이 저절로 사라지는 시간 */
 const SHOW_MS = 8000
-/** 한 번에 보여 주는 알림 수 */
-const MAX_BANNERS = 3
 /** 서버 기록의 완료 시각이 이보다 오래됐으면 지난 알림으로 보고 보여 주지 않아요 (기기 시계가 조금 틀려도 괜찮게) */
 const FRESH_MS = 30 * 60_000
 
@@ -46,14 +44,13 @@ export function CompletionAlerts() {
   const backend = useStore((s) => s.backend)
   const authed = useStore((s) => s.authed)
   const groups = useStore((s) => s.groups)
-  const [banners, setBanners] = useState<Banner[]>([])
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // 늘 한 자리에 하나만: 새 알림이 오면 이전 알림을 바로 대신해요 (화면을 여러 개가 가리지 않게)
+  const [banner, setBanner] = useState<Banner | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const dismiss = useCallback((id: string) => {
-    const t = timers.current.get(id)
-    if (t) clearTimeout(t)
-    timers.current.delete(id)
-    setBanners((list) => list.filter((b) => b.id !== id))
+  const dismiss = useCallback(() => {
+    clearTimeout(timer.current)
+    setBanner(null)
   }, [])
 
   // 처음 누를 때 소리 장치 깨우기 (브라우저 규칙)
@@ -98,11 +95,9 @@ export function CompletionAlerts() {
       const name = st.groups.find((g) => g.id === notice.groupId)?.name ?? notice.group
       const text = noticeText(notice.kind, name)
       const id = `${key}|${Date.now()}`
-      setBanners((list) => [{ id, notice, text }, ...list].slice(0, MAX_BANNERS))
-      timers.current.set(
-        id,
-        setTimeout(() => dismiss(id), SHOW_MS),
-      )
+      clearTimeout(timer.current)
+      setBanner({ id, notice, text })
+      timer.current = setTimeout(dismiss, SHOW_MS)
       buzz(notice.kind)
       chime(notice.kind)
       void st.refresh('status')
@@ -171,76 +166,64 @@ export function CompletionAlerts() {
     return () => sw.removeEventListener('message', onMessage)
   }, [authed])
 
-  useEffect(() => {
-    const map = timers.current
-    return () => {
-      for (const t of map.values()) clearTimeout(t)
-      map.clear()
-    }
-  }, [])
+  useEffect(() => () => clearTimeout(timer.current), [])
 
-  if (!authed || banners.length === 0) return null
+  if (!authed || !banner) return null
+
+  const edited = banner.notice.kind === 'edited'
+  const name = groups.find((g) => g.id === banner.notice.groupId)?.name ?? banner.notice.group
 
   // PC 에서는 왼쪽 메뉴(App 의 md:w-52 / lg:w-60)를 뺀 본문 가운데에 띄워요
   return (
     <div
-      className="no-print pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-3 pt-[max(env(safe-area-inset-top),0.5rem)] md:pt-4 md:pl-52 lg:pl-60"
+      className="no-print pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center px-3 pt-[max(env(safe-area-inset-top),0.5rem)] md:pt-4 md:pl-52 lg:pl-60"
       aria-live="assertive"
     >
-      {banners.map((b, i) => {
-        const edited = b.notice.kind === 'edited'
-        const name = groups.find((g) => g.id === b.notice.groupId)?.name ?? b.notice.group
-        // 새로 온 편지처럼: 위 가장자리에 항공우편 줄무늬, 왼쪽에 보낸 목장(내 목장은 우표) + 완료/수정 작은 딱지.
-        // 휴대폰에서는 맨 위 막대(뒤로·1부/2부)를 덜 가리도록 가장 최근 알림 하나만 낮게 보여 줘요
-        return (
-          <div
-            key={b.id}
-            role="alert"
-            className={`anim-pop pointer-events-auto relative flex w-full max-w-md items-center gap-0.5 rounded-[20px] bg-surface p-1 pt-[7px] text-ink shadow-[var(--shadow-pop)] ring-1 ring-line ${
-              i > 0 ? 'max-md:hidden' : ''
-            }`}
-          >
-            {/* 줄무늬만 둥근 모서리에 맞춰 잘라요 (카드 전체를 자르면 키보드 초점 테두리가 모서리에서 잘려요) */}
-            <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]" aria-hidden="true">
-              <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: AIRMAIL }} />
+      {/* 새로 온 편지처럼: 위 가장자리에 항공우편 줄무늬, 왼쪽에 보낸 목장(내 목장은 우표) + 완료/수정 작은 딱지 */}
+      <div
+        key={banner.id}
+        role="alert"
+        className="anim-pop pointer-events-auto relative flex w-full max-w-md items-center gap-0.5 rounded-[20px] bg-surface p-1 pt-[7px] text-ink shadow-[var(--shadow-pop)] ring-1 ring-line"
+      >
+        {/* 줄무늬만 둥근 모서리에 맞춰 잘라요 (카드 전체를 자르면 키보드 초점 테두리가 모서리에서 잘려요) */}
+        <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[20px]" aria-hidden="true">
+          <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: AIRMAIL }} />
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            openNotice(banner.notice)
+            dismiss()
+          }}
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 pr-1 pl-1.5 text-left transition-colors hover:bg-hover active:bg-muted"
+        >
+          <span className="relative flex w-10 shrink-0 justify-center" aria-hidden="true">
+            <GroupAvatar groupId={banner.notice.groupId} name={name} size={36} />
+            <span
+              className={`absolute -right-0.5 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-surface ${
+                edited ? 'bg-accent text-accent-ink' : 'bg-ok-icon text-white'
+              }`}
+            >
+              <Icon name={edited ? 'edit' : 'check'} size={11} strokeWidth={edited ? 2.6 : 3.4} />
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                openNotice(b.notice)
-                dismiss(b.id)
-              }}
-              className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 pr-1 pl-1.5 text-left transition-colors hover:bg-hover active:bg-muted"
-            >
-              <span className="relative flex w-10 shrink-0 justify-center" aria-hidden="true">
-                <GroupAvatar groupId={b.notice.groupId} name={name} size={36} />
-                <span
-                  className={`absolute -right-0.5 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-surface ${
-                    edited ? 'bg-accent text-accent-ink' : 'bg-ok-icon text-white'
-                  }`}
-                >
-                  <Icon name={edited ? 'edit' : 'check'} size={11} strokeWidth={edited ? 2.6 : 3.4} />
-                </span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] leading-snug font-extrabold break-keep [overflow-wrap:anywhere]">{b.text}</span>
-                {b.notice.date !== currentSunday() && (
-                  <span className="block text-[13px] font-medium text-ink-3">{labelMD(b.notice.date)}</span>
-                )}
-              </span>
-              <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
-            </button>
-            <button
-              type="button"
-              aria-label="알림 닫기"
-              onClick={() => dismiss(b.id)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
-            >
-              <Icon name="x" size={16} strokeWidth={2.4} />
-            </button>
-          </div>
-        )
-      })}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] leading-snug font-extrabold break-keep [overflow-wrap:anywhere]">{banner.text}</span>
+            {banner.notice.date !== currentSunday() && (
+              <span className="block text-[13px] font-medium text-ink-3">{labelMD(banner.notice.date)}</span>
+            )}
+          </span>
+          <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
+        </button>
+        <button
+          type="button"
+          aria-label="알림 닫기"
+          onClick={dismiss}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
+        >
+          <Icon name="x" size={16} strokeWidth={2.4} />
+        </button>
+      </div>
     </div>
   )
 }

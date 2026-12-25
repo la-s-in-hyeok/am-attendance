@@ -23,6 +23,8 @@ import type {
 export interface Roster {
   groups: Group[]
   members: Member[]
+  /** 회장 비밀번호로 들어왔는지. 명단·목장·백업 같은 시스템 기능은 회장에게만 보여요 (서버도 막아요) */
+  president: boolean
 }
 
 /** 어떤 데이터가 바뀌었는지 (다른 기기·다른 탭에서 바뀐 것을 알리는 용도) */

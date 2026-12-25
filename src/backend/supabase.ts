@@ -174,6 +174,7 @@ const MSG = {
   server: '서버에 잠시 문제가 있어요. 잠시 후 다시 시도해 주세요.',
   notOwner: '다른 사람이 낸 보고서예요. 낸 사람만 바꾸거나 지울 수 있어요',
   badPin: '담당 비밀번호가 맞지 않아요',
+  notSaved: '저장하지 못했어요',
   pinLocked: '비밀번호를 여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요',
   invalidPin: '새 담당 비밀번호는 숫자 4~8자리로 정해 주세요.',
   pinUnset: "아직 보고서 담당 비밀번호를 정하지 않았어요. 보고서를 걷는 사람이 관리 탭의 '목장보고서 담당 비밀번호'에서 먼저 정해 주세요.",
@@ -302,6 +303,9 @@ function envelopeToError(code: string): BackendError {
     case 'not_owner':
       // 다른 사람(다른 기기)이 낸 보고서: 서버가 아무것도 바꾸지 않았어요
       return new BackendError('conflict', MSG.notOwner, code)
+    case 'not_president':
+      // 회장이 아닌데 명단을 바꾸려 함 (예전 화면이 열려 있던 경우): 서버가 아무것도 바꾸지 않았어요
+      return new BackendError('conflict', MSG.notSaved, code)
     case 'bad_pin':
       // 보고서 담당 비밀번호가 틀림 (공용 비밀번호와 달라서 로그아웃하지 않아요)
       return new BackendError('invalid', MSG.badPin, code)
@@ -760,6 +764,7 @@ export class SupabaseBackend implements Backend {
     return {
       groups: asArray(r.groups).map(toGroup),
       members: asArray(r.members).map(toMember),
+      president: r.president === true,
     }
   }
 

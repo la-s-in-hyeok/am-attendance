@@ -38,6 +38,8 @@ const KEY = 'am-attendance:v1'
 /** 회의록은 일정마다 따로 저장해요 (자동 저장 때마다 출석 데이터 전체를 다시 쓰지 않도록) */
 const NOTE_KEY = `${KEY}:note:`
 const DEFAULT_PASSCODE = '0000'
+/** 체험 모드의 회장 비밀번호 (실제 서버의 회장 비밀번호와는 상관없어요) */
+const DEMO_PRESIDENT_PASSCODE = '1111'
 /** 회의록 크기 한도 (서버와 같게 약 300KB) */
 const NOTE_MAX_BYTES = 300_000
 /** 지운 일정을 되돌릴 수 있는 기간 */
@@ -341,6 +343,8 @@ export class LocalBackend implements Backend {
   readonly mode = 'local' as const
   private data: LocalData
   private channel: BroadcastChannel | null = null
+  /** 회장 비밀번호로 들어왔는지 (서버의 am__is_president 와 같게) */
+  private president = false
 
   /** 처음 실행이면 체험용 명단을 채워 넣는 작업 */
   private ready: Promise<void>
@@ -401,12 +405,18 @@ export class LocalBackend implements Backend {
   async login(passcode: string) {
     await this.ready
     this.reload()
-    return passcode === this.data.passcode
+    this.president = passcode !== this.data.passcode && passcode === DEMO_PRESIDENT_PASSCODE
+    return this.president || passcode === this.data.passcode
+  }
+
+  private needPresident() {
+    if (!this.president) throw new LocalError('conflict', '저장하지 못했어요', 'not_president')
   }
 
   async changePasscode(current: string, next: string) {
+    this.needPresident()
     this.reload()
-    if (current !== this.data.passcode) throw new Error('지금 비밀번호가 맞지 않아요')
+    if (current !== this.data.passcode && current !== DEMO_PRESIDENT_PASSCODE) throw new Error('지금 비밀번호가 맞지 않아요')
     this.data.passcode = next
     this.persist()
   }
@@ -414,7 +424,7 @@ export class LocalBackend implements Backend {
   async fetchRoster(): Promise<Roster> {
     await this.ready
     this.reload()
-    return { groups: structuredClone(this.data.groups), members: structuredClone(this.data.members) }
+    return { groups: structuredClone(this.data.groups), members: structuredClone(this.data.members), president: this.president }
   }
 
   async fetchAttendance(from: ISODate, to: ISODate) {
@@ -450,6 +460,7 @@ export class LocalBackend implements Backend {
   }
 
   async saveGroups(groups: Group[]) {
+    this.needPresident()
     this.reload()
     for (const g of groups) {
       const i = this.data.groups.findIndex((x) => x.id === g.id)
@@ -464,6 +475,7 @@ export class LocalBackend implements Backend {
   }
 
   async saveMembers(members: Member[]) {
+    this.needPresident()
     this.reload()
     for (const m of members) {
       const i = this.data.members.findIndex((x) => x.id === m.id)
@@ -474,6 +486,7 @@ export class LocalBackend implements Backend {
   }
 
   async importRoster(groups: Group[], members: Member[]) {
+    this.needPresident()
     await this.ready
     this.reload()
     // 쓰는 목장이나 명단에 있는 사람이 있으면 넣지 않는다 (삭제한 목장만 남아 있으면 넣는다)
@@ -485,6 +498,7 @@ export class LocalBackend implements Backend {
   }
 
   async purgeMember(memberId: string) {
+    this.needPresident()
     this.reload()
     this.data.members = this.data.members.filter((m) => m.id !== memberId)
     for (const k of Object.keys(this.data.attendance)) {
@@ -998,6 +1012,7 @@ export class LocalBackend implements Backend {
   }
 
   async changeReportPin(current: string | null, next: string): Promise<void> {
+    this.needPresident()
     if (!PIN_RE.test(next)) {
       throw new LocalError('invalid', '새 담당 비밀번호는 숫자 4~8자리로 정해 주세요.', 'invalid_pin')
     }

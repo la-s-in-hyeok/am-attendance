@@ -38,6 +38,8 @@
 --    · 앱은 아래의 am_ 로 시작하는 함수(RPC)만 부를 수 있고,
 --      함수마다 첫 번째 값으로 공용 비밀번호(p_code)를 받아 확인해요.
 --    · 비밀번호는 bcrypt 로 암호화해서 app_settings 에 저장해요. 처음 비밀번호는 0000.
+--    · 회장 비밀번호(president_hash)로도 들어올 수 있어요. 목장·목장원·비밀번호를 바꾸는 함수는
+--      회장 비밀번호일 때만 돼요. 정하는 방법은 맨 아래 '회장 비밀번호 정하기·바꾸기'.
 --    · 틀린 비밀번호는 기기(인터넷 주소)마다 따로 세요.
 --      한 기기가 10분 안에 서로 다른 틀린 비밀번호를 10번 넣으면 그 기기만 잠시(최대 10분) 막아요.
 --      다른 휴대폰은 그대로 써요.
@@ -427,6 +429,7 @@ declare
   v_key   text;
   v_limit integer;
   v_h     json;
+  v_ok    boolean := false;
 begin
   -- 0) 맨 먼저: 틀린 기록을 남길 수 있는 요청(POST, 읽기·쓰기 트랜잭션)에서만 확인해요.
   --    GET·HEAD 로 부르면 Supabase(PostgREST)가 읽기 전용으로 실행해서 틀린 기록이 안 남아요.
@@ -446,6 +449,7 @@ begin
     raise exception 'AM_ONE_CALL' using errcode = 'P0001';
   end if;
   perform set_config('am.verified', '1', true);
+  perform set_config('am.president', '0', true);
 
   v_key := public.am__client_key();
   -- 같은 기기에서 동시에 여러 번 보내도 하나씩 세도록
@@ -475,12 +479,23 @@ begin
     end if;
   end if;
 
-  select s.value into v_hash from public.app_settings s where s.key = 'passcode_hash';
+  -- 공용 비밀번호를 먼저 보고, 아니면 회장 비밀번호인지 봐요.
+  -- (둘이 같으면 공용으로 봐서, 모두가 회장이 되는 일이 없어요. 회장 비밀번호를 정하지 않았으면 회장은 아무도 없어요)
+  if p_code is not null and length(p_code) between 1 and 32 then
+    select s.value into v_hash from public.app_settings s where s.key = 'passcode_hash';
+    v_ok := coalesce(crypt(p_code, v_hash) = v_hash, false);
+    if not v_ok then
+      -- 값이 암호화된 모양이 아니면(빈 칸 등) 회장 비밀번호가 없는 것으로 봐요
+      select s.value into v_hash from public.app_settings s
+      where s.key = 'president_hash' and s.value ~ '^\$2[abxy]?\$[0-9]{2}\$.{53}$';
+      v_ok := coalesce(crypt(p_code, v_hash) = v_hash, false);
+      if v_ok then
+        perform set_config('am.president', '1', true);
+      end if;
+    end if;
+  end if;
 
-  if v_hash is not null
-     and p_code is not null
-     and length(p_code) between 1 and 32
-     and crypt(p_code, v_hash) = v_hash then
+  if v_ok then
     -- 이 기기는 맞는 비밀번호를 아는 기기 (10분에 한 번만 시간을 고쳐 써요)
     insert into public.login_trusted as t (client_key, at)
     values (v_key, now())
@@ -506,6 +521,18 @@ begin
 
   return 'bad_code';
 end;
+$$;
+
+-- 이 요청을 보낸 사람이 회장인지 (am__verify 가 'ok' 를 돌려준 다음, 같은 함수 안에서만 써요)
+--  명단·목장·비밀번호처럼 시스템을 바꾸는 함수는 회장이 아니면 {"error": "not_president"} 를 돌려줘요.
+create or replace function public.am__is_president()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  select coalesce(current_setting('am.president', true), '') = '1';
 $$;
 
 -- 목장 여러 개 넣기 (id 가 같으면 덮어쓰기, 없으면 추가). am_save_groups · am_import_roster 가 함께 써요
@@ -648,6 +675,7 @@ revoke all on function public.am__group_day_json(public.group_days) from public,
 revoke all on function public.am__headers()                   from public, anon, authenticated;
 revoke all on function public.am__client_key()                from public, anon, authenticated;
 revoke all on function public.am__verify(text)                from public, anon, authenticated;
+revoke all on function public.am__is_president()             from public, anon, authenticated;
 revoke all on function public.am__named(jsonb)                from public, anon, authenticated;
 revoke all on function public.am__put_groups(jsonb)           from public, anon, authenticated;
 revoke all on function public.am__put_members(jsonb)          from public, anon, authenticated;
@@ -694,7 +722,11 @@ begin
   if v <> 'ok' then
     return jsonb_build_object('error', v);
   end if;
-  if p_next is null or p_next !~ '^[0-9]{4,8}$' then
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
+  end if;
+  -- 회장 비밀번호(= 지금 보낸 p_code)와 같게는 못 바꿔요. 같아지면 아무도 회장이 아니게 돼요
+  if p_next is null or p_next !~ '^[0-9]{4,8}$' or p_next = p_code then
     return jsonb_build_object('error', 'invalid_passcode');
   end if;
 
@@ -723,6 +755,7 @@ begin
   end if;
 
   return jsonb_build_object(
+    'president', public.am__is_president(),
     'groups', coalesce((
       select jsonb_agg(
                jsonb_build_object(
@@ -1058,6 +1091,9 @@ begin
   if v <> 'ok' then
     return jsonb_build_object('error', v);
   end if;
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
+  end if;
   if jsonb_typeof(p_groups) is distinct from 'array' then
     return jsonb_build_object('error', 'invalid');
   end if;
@@ -1082,6 +1118,9 @@ begin
   v := public.am__verify(p_code);
   if v <> 'ok' then
     return jsonb_build_object('error', v);
+  end if;
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
   end if;
   if jsonb_typeof(p_members) is distinct from 'array' then
     return jsonb_build_object('error', 'invalid');
@@ -1109,6 +1148,9 @@ begin
   v := public.am__verify(p_code);
   if v <> 'ok' then
     return jsonb_build_object('error', v);
+  end if;
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
   end if;
   if jsonb_typeof(p_groups) is distinct from 'array'
      or jsonb_typeof(p_members) is distinct from 'array'
@@ -1145,6 +1187,9 @@ begin
   v := public.am__verify(p_code);
   if v <> 'ok' then
     return jsonb_build_object('error', v);
+  end if;
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
   end if;
 
   -- 다른 기기도 지워진 기록을 알 수 있게 표시를 남기고
@@ -2864,6 +2909,9 @@ begin
   if v <> 'ok' then
     return jsonb_build_object('error', v);
   end if;
+  if not public.am__is_president() then
+    return jsonb_build_object('error', 'not_president');
+  end if;
   -- 새 비밀번호 모양을 먼저 봐요 (틀린 기록이 남기 전에)
   if p_next is null or p_next !~ '^[0-9]{4,8}$' then
     return jsonb_build_object('error', 'invalid_pin');
@@ -3455,6 +3503,9 @@ notify pgrst, 'reload schema';
 -- =====================================================================
 --  비밀번호를 잊었을 때 → 0000 으로 되돌리기
 --    update public.app_settings set value = extensions.crypt('0000', extensions.gen_salt('bf')) where key = 'passcode_hash';
+--
+--  회장 비밀번호 정하기·바꾸기 (여기에숫자 를 새 비밀번호로 바꿔서. 공용 비밀번호와 다르게, 숫자 6~8자리)
+--    insert into public.app_settings (key, value) values ('president_hash', extensions.crypt('여기에숫자', extensions.gen_salt('bf'))) on conflict (key) do update set value = excluded.value;
 --
 --  비밀번호를 여러 번 틀려서 잠겼을 때 → 바로 풀기
 --    delete from public.login_attempts;

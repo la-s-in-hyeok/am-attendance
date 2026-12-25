@@ -5,6 +5,8 @@ import { LetterEnvelope } from '../components/notify/Envelope'
 
 const MIN = 4
 const MAX = 8
+/** 자릿수가 찬 뒤 저절로 확인하기까지 기다리는 시간 */
+const AUTO_MS = 700
 /** 이 기기에서 마지막으로 맞힌 비밀번호 자릿수 (다음부터는 그 자릿수가 차면 바로 확인) */
 const LEN_KEY = 'am-attendance:passlen'
 
@@ -68,9 +70,12 @@ export function LoginPage() {
     [busy, login, remember],
   )
 
-  // 이 기기에서 쓰던 자릿수가 차면 '확인'을 누르지 않아도 바로 확인
+  // 이 기기에서 쓰던 자릿수가 차고 손을 잠깐 멈추면 '확인'을 누르지 않아도 확인
+  // (바로 보내지 않는 까닭: 회장 비밀번호가 공용보다 길면 다 누르기 전에 보내져요)
   useEffect(() => {
-    if (knownLen && code.length === knownLen) submit(code)
+    if (!knownLen || code.length !== knownLen) return
+    const t = setTimeout(() => submit(code), AUTO_MS)
+    return () => clearTimeout(t)
   }, [code, knownLen, submit])
 
   const press = useCallback(
@@ -159,7 +164,7 @@ export function LoginPage() {
             <input type="checkbox" className="h-5 w-5 accent-brand" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
             이 기기에서 로그인 유지
           </label>
-          {mode === 'local' && <p className="mt-1 text-center text-[13px] leading-relaxed text-ink-3">체험판 · 비밀번호 0000</p>}
+          {mode === 'local' && <p className="mt-1 text-center text-[13px] leading-relaxed text-ink-3">체험판 · 비밀번호 0000 · 회장 1111</p>}
         </div>
       </div>
       <style>{`@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}`}</style>

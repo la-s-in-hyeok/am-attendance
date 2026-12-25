@@ -20,6 +20,7 @@ export function GroupReportPage() {
   const date = useStore((s) => s.date)
   const allGroups = useStore((s) => s.groups)
   const setTab = useStore((s) => s.setTab)
+  const president = useStore((s) => s.president)
   const groups = useActiveGroups()
   const week = useGroupReports((s) => s.weeks[date])
   const status = useGroupReports((s) => s.status[date])
@@ -103,12 +104,16 @@ export function GroupReportPage() {
       {groups.length === 0 ? (
         <Card>
           <Empty title="아직 목장이 없어요">
-            관리 탭에서 목장을 먼저 추가해 주세요.
-            <div className="mt-5">
-              <Button icon="settings" onClick={() => setTab('manage')}>
-                관리 탭으로 가기
-              </Button>
-            </div>
+            {president && (
+              <>
+                관리 탭에서 목장을 먼저 추가해 주세요.
+                <div className="mt-5">
+                  <Button icon="settings" onClick={() => setTab('manage')}>
+                    관리 탭으로 가기
+                  </Button>
+                </div>
+              </>
+            )}
           </Empty>
         </Card>
       ) : !ready ? (

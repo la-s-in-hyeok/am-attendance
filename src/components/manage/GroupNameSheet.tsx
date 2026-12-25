@@ -23,7 +23,6 @@ export function GroupNameSheet({
 
   const trimmed = cleanName(name)
   const clash = trimmed ? groups.find((g) => !g.archived && g.id !== group?.id && normName(g.name) === normName(trimmed)) : undefined
-  const archivedClash = trimmed ? groups.find((g) => g.archived && normName(g.name) === normName(trimmed)) : undefined
   const unchanged = !!group && trimmed === group.name
   const canSave = trimmed.length > 0 && !clash && !unchanged && !busy
 
@@ -59,10 +58,6 @@ export function GroupNameSheet({
       />
       {clash ? (
         <p className="mt-2 px-1 text-sm font-semibold text-danger">이미 ‘{clash.name}’ 목장이 있어요. 다른 이름으로 해 주세요.</p>
-      ) : archivedClash && !group ? (
-        <p className="mt-2 px-1 text-[13px] leading-relaxed text-ink-3">
-          삭제한 목장 중에 같은 이름이 있어요. ‘삭제한 목장’에서 되살릴 수 있어요.
-        </p>
       ) : null}
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>

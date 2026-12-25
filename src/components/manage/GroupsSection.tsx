@@ -22,8 +22,10 @@ export function GroupsSection({
   const groups = useActiveGroups()
   const info = useGroupInfo()
   const reorderGroups = useStore((s) => s.reorderGroups)
+  const president = useStore((s) => s.president)
   const myId = useMyGroupId()
-  const [reorder, setReorder] = useState(false)
+  const [reordering, setReorder] = useState(false)
+  const reorder = president && reordering
   const [q, setQ] = useState('')
 
   const total = groups.reduce((n, g) => n + (info.get(g.id)?.count ?? 0), 0)
@@ -40,6 +42,7 @@ export function GroupsSection({
     <section>
       <SectionTitle
         right={
+          president &&
           groups.length > 1 && (
             <button
               type="button"
@@ -62,12 +65,11 @@ export function GroupsSection({
         </span>
       </SectionTitle>
 
-      {!reorder && groups.length > 0 && <MemberSearch q={q} setQ={setQ} onPick={onPickMember} />}
-
+      {!reorder && groups.length > 0 && <MemberSearch q={q} setQ={setQ} onPick={president ? onPickMember : undefined} />}
 
       {q.trim() ? null : groups.length === 0 ? (
         <Card>
-          <Empty title="아직 목장이 없어요">아래 ‘목장 추가’로 첫 목장을 만들어 보세요.</Empty>
+          <Empty title="아직 목장이 없어요">{president && '아래 ‘목장 추가’로 첫 목장을 만들어 보세요.'}</Empty>
         </Card>
       ) : (
         <ListCard wide={!reorder} className={reorder ? 'lg:w-1/2' : ''}>
@@ -114,7 +116,7 @@ export function GroupsSection({
         </ListCard>
       )}
 
-      {!reorder && !q.trim() && (
+      {president && !reorder && !q.trim() && (
         <Button variant="secondary" size="lg" icon="plus" className="mt-3 w-full lg:w-1/2" onClick={onAdd}>
           목장 추가
         </Button>
@@ -138,8 +140,8 @@ function OrderButton({ icon, label, disabled, onClick }: { icon: IconName; label
   )
 }
 
-/** 전체 목장원 중에서 이름으로 찾기 → 눌러서 바로 관리 */
-function MemberSearch({ q, setQ, onPick }: { q: string; setQ: (v: string) => void; onPick: (memberId: string) => void }) {
+/** 전체 목장원 중에서 이름으로 찾기 → 눌러서 바로 관리 (onPick 이 없으면 보기만) */
+function MemberSearch({ q, setQ, onPick }: { q: string; setQ: (v: string) => void; onPick?: (memberId: string) => void }) {
   const { current } = useRosterSplit()
   const groupMap = useGroupMap()
   const key = normName(q)
@@ -187,8 +189,9 @@ function MemberSearch({ q, setQ, onPick }: { q: string; setQ: (v: string) => voi
               <button
                 key={m.id}
                 type="button"
-                onClick={() => onPick(m.id)}
-                className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-hover active:bg-muted"
+                disabled={!onPick}
+                onClick={() => onPick?.(m.id)}
+                className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left transition enabled:hover:bg-hover enabled:active:bg-muted"
               >
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className="truncate text-[16px] font-semibold">{m.name}</span>
@@ -200,7 +203,7 @@ function MemberSearch({ q, setQ, onPick }: { q: string; setQ: (v: string) => voi
                   </span>
                   <span className="truncate">{groupMap.get(m.groupId)?.name ?? '?'} 목장</span>
                 </span>
-                <Icon name="more" size={20} className="shrink-0 text-ink-3" />
+                {onPick && <Icon name="more" size={20} className="shrink-0 text-ink-3" />}
               </button>
             ))}
           </ListCard>

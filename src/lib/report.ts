@@ -59,9 +59,14 @@ export function fileStamp(date: ISODate): string {
   return date.replaceAll('-', '.')
 }
 
-/** AM청년회 출석부 2026.11.15.docx */
-export function reportFileName(date: ISODate, ext: 'docx' | 'xlsx'): string {
+/** AM청년회 출석부 2026.11.15 (Word·인쇄: 한 주) */
+export function reportFileName(date: ISODate, ext: 'docx'): string {
   return `AM청년회 출석부 ${fileStamp(date)}.${ext}`
+}
+
+/** 2027 AM청년회 출석부.xlsx (엑셀: 한 해 파일에 주일마다 탭 하나) */
+export function yearSheetFileName(date: ISODate): string {
+  return `${date.slice(0, 4)} AM청년회 출석부.xlsx`
 }
 
 /** 2026 AM 청년회 출석부 (11.15) */
@@ -436,64 +441,8 @@ export function buildSheet(date: ISODate, week: GroupWeek[], totals: WeekTotals,
   }
 }
 
-/* ───────────── 결석 사유 목록 (엑셀 두 번째 시트) ───────────── */
-
-export interface AbsenceRow {
-  group: string
-  name: string
-  status: Status | 'unchecked'
-  statusLabel: string
-  reason: string
-}
-
-const ABSENT_ORDER: (Status | 'unchecked')[] = ['away', 'nocontact', 'other', 'unchecked']
-
 export function statusText(s: Status | 'unchecked'): string {
   return s === 'unchecked' ? '미확인' : s === 'away' ? '타지역' : STATUS_LABEL[s]
-}
-
-/** 출석하지 않은 사람 (목장 순서 → 타지역·연락두절·기타·미확인 순) */
-export function absenceRows(week: GroupWeek[]): AbsenceRow[] {
-  const out: AbsenceRow[] = []
-  for (const gw of week) {
-    for (const s of ABSENT_ORDER) {
-      for (const e of gw.entries) {
-        if (e.status !== s) continue
-        out.push({
-          group: gw.group.name,
-          name: e.member.name,
-          status: s,
-          statusLabel: statusText(s),
-          reason: e.record?.reason?.trim() ?? '',
-        })
-      }
-    }
-  }
-  return out
-}
-
-/* ───────────── 출석 명단 (엑셀 세 번째 시트) ───────────── */
-
-export interface AttendeeRow {
-  group: string
-  name: string
-  service: Service
-  /** '1부' / '2부' */
-  serviceLabel: string
-}
-
-/** 출석한 사람 (목장 순서 → 1부·2부 순 → 목장 안 순서) */
-export function attendeeRows(week: GroupWeek[]): AttendeeRow[] {
-  const out: AttendeeRow[] = []
-  for (const gw of week) {
-    for (const s of SERVICES) {
-      for (const e of gw.entries) {
-        if (e.status !== 'present' || serviceOf(e.record) !== s) continue
-        out.push({ group: gw.group.name, name: e.member.name, service: s, serviceLabel: SERVICE_LABEL[s] })
-      }
-    }
-  }
-  return out
 }
 
 /* ───────────── 목장심방 현황 (출석자 / 결석자 / 기타(사유)) ───────────── */
@@ -557,9 +506,14 @@ export function absenceTitle(date: ISODate): string {
   return `AM청년회 목장심방 현황 (${visitStamp(date)})`
 }
 
-/** AM청년회 목장심방 현황 (26.11.15).xlsx */
-export function absenceFileName(date: ISODate, ext: 'docx' | 'xlsx'): string {
+/** AM청년회 목장심방 현황 (26.11.15).docx (Word: 한 주) */
+export function absenceFileName(date: ISODate, ext: 'docx'): string {
   return `${absenceTitle(date)}.${ext}`
+}
+
+/** 2027 AM청년회 목장심방 현황.xlsx (엑셀: 한 해 파일에 주일마다 탭 하나) */
+export function yearAbsenceFileName(date: ISODate): string {
+  return `${date.slice(0, 4)} AM청년회 목장심방 현황.xlsx`
 }
 
 /** 이름(메모) — 메모가 없으면 이름만 */

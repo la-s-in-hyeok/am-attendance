@@ -1,28 +1,25 @@
 /**
  * 엑셀(.xlsx) 출석부 만들기 — 원래 쓰던 엑셀 출석부와 같은 모양
- * 시트 1 (예: '11.15'): 제목(A2:N3 병합) · 머리글 · 목장별 명단 · 새신자/방문/바나바 · 총 출석
+ * 한 해 파일 하나에 주일마다 탭 하나 (예: '11.15'), 최신 주일이 맨 앞
+ * 탭마다: 제목(A2:N3 병합) · 머리글 · 목장별 명단 · 새신자/방문/바나바 · 총 출석
  *   1부 출석 = 노란 칸(FFFFD700), 2부 출석 = 민트 칸(FF9BE5C8) — 원래 엑셀과 같은 색
- * 시트 2 '출석 명단': 목장 | 이름 | 예배  +  오른쪽에 목장별 1부·2부 인원표
- * 시트 3 '결석 사유': 목장 | 이름 | 상태 | 사유
+ * '출석 명단'·'결석 사유' 탭은 없앴어요 (2026-12-29 결정: 결석 사유는 목장심방 현황으로 낸다)
  *
  * 이 파일은 화면에서 동적으로 불러온다 (exceljs 라이브러리가 커서 따로 나뉜다).
  */
 import type * as Excel from 'exceljs'
-import type { GroupWeek, WeekTotals } from './compute'
-import type { ISODate, Service, WeekNote } from './types'
-import { SERVICE_LABEL } from './types'
+import type { WeekData } from './yearWeeks'
+import type { ISODate, Service } from './types'
 import { labelDot } from './dates'
 import {
-  absenceRows,
-  attendeeRows,
   buildSheet,
   GRAND_TOTAL_LABEL,
   GRAND_TOTAL_NOTE,
   leadSplit,
-  reportFileName,
   SERVICE_HEX,
   type SheetCell,
   type SheetData,
+  yearSheetFileName,
 } from './report'
 import { downloadBlob, MIME } from '../components/report/share'
 
@@ -91,7 +88,7 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
       orientation: 'landscape',
       fitToPage: true,
       fitToWidth: 1,
-      fitToHeight: 0,
+      fitToHeight: 1, // 한 주가 한 장에 (0 이면 맨 아래 '총 출석' 줄이 다음 장으로 넘어간다)
       horizontalCentered: true,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 },
     },
@@ -100,7 +97,7 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
 
   ws.columns = [
     { width: 12 }, // A 목장명
-    { width: 9 }, // B 목자/총무
+    { width: 9.1 }, // B 목자/총무 (exceljs 는 9 를 기본값으로 보고 적지 않는다)
     ...Array.from({ length: 10 }, () => ({ width: 8.6 })), // C~L
     { width: 7.5 }, // M 총원
     { width: 7.5 }, // N 출석
@@ -171,112 +168,32 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
   ws.pageSetup.printArea = `A1:N${last}`
 }
 
-/** 출석 명단: 목장 | 이름 | 예배, 오른쪽(E~I)에 목장별 1부·2부 인원 */
-function buildAttendeeSheet(wb: Excel.Workbook, week: GroupWeek[]) {
-  const ws = wb.addWorksheet('출석 명단', {
-    pageSetup: {
-      paperSize: 9,
-      orientation: 'portrait',
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-      margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 },
-    },
-    views: [{ state: 'frozen', ySplit: 1, showGridLines: false }],
+/**
+ * 받은 파일을 열면 보고 있던 주일의 탭이 바로 나오게 한다 (열자마자 인쇄해도 그 주일만 나온다)
+ * exceljs 는 tabSelected 를 형(type)에만 안 적어 두었다
+ */
+export function openAt(wb: Excel.Workbook, index: number) {
+  const i = Math.max(0, index)
+  wb.views = [{ x: 0, y: 0, width: 28000, height: 18000, firstSheet: 0, activeTab: i, visibility: 'visible' }]
+  wb.worksheets.forEach((ws, k) => {
+    const selected = { tabSelected: k === i }
+    ws.views = ws.views.map((v) => ({ ...v, ...selected }))
   })
-  ws.columns = [{ width: 14 }, { width: 12 }, { width: 9 }, { width: 3 }, { width: 14 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 8 }]
-  ws.getRow(1).height = 22
-  ;['목장', '이름', '예배'].forEach((h, i) => put(ws, 1, i + 1, h, { bold: true, fill: FILL.header }))
-
-  const rows = attendeeRows(week)
-  let r = 2
-  if (rows.length === 0) {
-    ws.mergeCells(r, 1, r, 3)
-    put(ws, r, 1, '이번 주는 출석한 사람이 없어요')
-    r++
-  }
-  for (const a of rows) {
-    put(ws, r, 1, a.group)
-    put(ws, r, 2, a.name, { fill: SERVICE_FILL[a.service] })
-    put(ws, r, 3, a.serviceLabel, { fill: SERVICE_FILL[a.service] })
-    r++
-  }
-  for (let y = 1; y < r; y++) for (let x = 1; x <= 3; x++) ws.getCell(y, x).border = BORDER
-  // 자동 필터는 걸지 않는다: 같은 줄에 있는 오른쪽 인원표까지 숨겨지기 때문 (명단은 이미 목장 → 1부·2부 순)
-
-  // 목장별 인원표 (E~I)
-  const head: [string, string | undefined][] = [
-    ['목장', FILL.header],
-    ['총원', FILL.header],
-    [SERVICE_LABEL[1], SERVICE_FILL[1]],
-    [SERVICE_LABEL[2], SERVICE_FILL[2]],
-    ['출석', FILL.header],
-  ]
-  head.forEach(([h, fill], i) => put(ws, 1, 5 + i, h, { bold: true, fill }))
-  let y = 2
-  const sum = { total: 0, service1: 0, service2: 0, present: 0 }
-  for (const gw of week) {
-    if (gw.entries.length === 0) continue
-    const c = gw.summary
-    ;[gw.group.name, c.total, c.service1, c.service2, c.present].forEach((v, i) => put(ws, y, 5 + i, v, { bold: i === 0 || i === 4 }))
-    sum.total += c.total
-    sum.service1 += c.service1
-    sum.service2 += c.service2
-    sum.present += c.present
-    y++
-  }
-  ;['합계', sum.total, sum.service1, sum.service2, sum.present].forEach((v, i) => put(ws, y, 5 + i, v, { bold: true, fill: FILL.title }))
-  for (let yy = 1; yy <= y; yy++) for (let x = 5; x <= 9; x++) ws.getCell(yy, x).border = BORDER
 }
 
-function buildAbsenceSheet(wb: Excel.Workbook, week: GroupWeek[]) {
-  const ws = wb.addWorksheet('결석 사유', {
-    pageSetup: {
-      paperSize: 9,
-      orientation: 'portrait',
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-      margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 },
-    },
-    views: [{ state: 'frozen', ySplit: 1, showGridLines: false }],
-  })
-  ws.columns = [{ width: 14 }, { width: 12 }, { width: 11 }, { width: 56 }]
-  const head = ['목장', '이름', '상태', '사유']
-  ws.getRow(1).height = 22
-  head.forEach((h, i) => put(ws, 1, i + 1, h, { bold: true, fill: FILL.header }))
-
-  const rows = absenceRows(week)
-  let r = 2
-  if (rows.length === 0) {
-    ws.mergeCells(r, 1, r, 4)
-    put(ws, r, 1, '이번 주는 결석자가 없어요')
-    r++
-  }
-  for (const a of rows) {
-    put(ws, r, 1, a.group)
-    put(ws, r, 2, a.name)
-    put(ws, r, 3, a.statusLabel)
-    put(ws, r, 4, a.reason, { align: 'left' })
-    r++
-  }
-  for (let y = 1; y < r; y++) for (let x = 1; x <= 4; x++) ws.getCell(y, x).border = BORDER
-  if (rows.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: r - 1, column: 4 } }
-}
-
-export async function buildXlsx(date: ISODate, week: GroupWeek[], totals: WeekTotals, note: WeekNote | undefined): Promise<Blob> {
+/** 한 해 출석부: 주일마다 탭 하나 (weeks 순서대로) */
+export async function buildXlsx(date: ISODate, weeks: WeekData[]): Promise<Blob> {
   const ExcelJS = await loadExcel()
   const wb = new ExcelJS.Workbook()
   wb.creator = 'AM청년회 출석부'
   wb.created = new Date()
-  buildAttendanceSheet(wb, buildSheet(date, week, totals, note))
-  buildAttendeeSheet(wb, week)
-  buildAbsenceSheet(wb, week)
+  for (const w of weeks) buildAttendanceSheet(wb, buildSheet(w.date, w.week, w.totals, w.note))
+  openAt(wb, weeks.findIndex((w) => w.date === date))
   const buf = await wb.xlsx.writeBuffer()
   return new Blob([buf], { type: MIME.xlsx })
 }
 
-export async function exportXlsx(date: ISODate, week: GroupWeek[], totals: WeekTotals, note: WeekNote | undefined): Promise<void> {
-  const blob = await buildXlsx(date, week, totals, note)
-  downloadBlob(blob, reportFileName(date, 'xlsx'))
+export async function exportXlsx(date: ISODate, weeks: WeekData[]): Promise<void> {
+  const blob = await buildXlsx(date, weeks)
+  downloadBlob(blob, yearSheetFileName(date))
 }

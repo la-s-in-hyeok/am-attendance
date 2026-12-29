@@ -123,6 +123,8 @@ export function extractGroups(rows: Map<number, Record<string, string>>): { grou
   if (header === undefined) return { groups: [], skipped: [], dupes: [] }
   // 이름 칸: C열부터 '총원'·'출석' 머리글 앞까지 (그런 머리글이 없으면 M열까지)
   const head = rows.get(header)!
+  // 목장심방 현황 파일은 명단이 아니다 (한 칸에 이름이 여러 개라 한 사람 이름으로 읽힌다)
+  if (/^출석자/.test(squash(head.B ?? ''))) return { groups: [], skipped: [], dupes: [] }
   const cols = [...COLS]
   const stop = cols.slice(2).find((c) => /총원|출석|합계|비고/.test(squash(head[c] ?? '')))
   // 예전 양식('목장명' 머리글)은 C~L, 새 양식은 M까지

@@ -8,6 +8,7 @@ import { Postmark } from '../mail'
 import { labelDot } from '../../lib/dates'
 import { AirmailEdge, LetterField } from './letter'
 import { ActionTile } from './ActionTile'
+import { loadYearWeeks } from './loadYearWeeks'
 import { SheetTable } from './SheetTable'
 import { ServiceLegend } from './ServiceBits'
 import type { PrintLayout } from './PrintView'
@@ -43,7 +44,7 @@ export function SheetPanel({
         toast('Word 파일을 만들었어요', 'success')
       } else {
         const { exportXlsx } = await import('../../lib/exportXlsx')
-        await exportXlsx(date, week, totals, note)
+        await exportXlsx(date, await loadYearWeeks(date))
         toast('엑셀 파일을 만들었어요', 'success')
       }
     } catch (e) {
@@ -59,7 +60,7 @@ export function SheetPanel({
     toast(c.reason ? `${c.name} · ${s} (${c.reason})` : `${c.name} · ${s}`)
   }
 
-  const fileBase = reportFileName(date, 'xlsx').replace(/\.xlsx$/, '')
+  const fileBase = reportFileName(date, 'docx').replace(/\.docx$/, '')
 
   return (
     <div>

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { GroupDayState, ISODate } from '../../lib/types'
-import type { AbsenceReport } from '../../lib/report'
+import { buildAbsenceReport, type AbsenceReport } from '../../lib/report'
 import { groupDayKey, useStore } from '../../store'
 import { Card, Empty, Icon } from '../ui'
 import { Postmark } from '../mail'
 import { labelDot } from '../../lib/dates'
 import { AirmailEdge, LetterField } from './letter'
 import { ActionTile } from './ActionTile'
+import { loadYearWeeks } from './loadYearWeeks'
 import { GroupReportSheet } from './GroupReportSheet'
 import { StatusGrid } from './StatusGrid'
 import type { PrintLayout } from './PrintView'
@@ -56,7 +57,8 @@ export function AbsencePanel({
     try {
       if (kind === 'xlsx') {
         const { exportAbsenceXlsx } = await import('../../lib/exportAbsenceXlsx')
-        await exportAbsenceXlsx(report)
+        const weeks = await loadYearWeeks(date)
+        await exportAbsenceXlsx(date, weeks.map((w) => buildAbsenceReport(w.date, w.week)))
         toast('엑셀 파일을 만들었어요', 'success')
       } else {
         const { exportAbsenceDocx } = await import('../../lib/exportAbsenceDocx')

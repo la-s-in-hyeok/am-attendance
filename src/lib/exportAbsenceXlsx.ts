@@ -1,5 +1,6 @@
 /**
- * 목장심방 현황 엑셀(.xlsx) — 26년 'AM청년회 목장심방 현황' 엑셀과 같은 모양 (A4 가로, 시트 하나)
+ * 목장심방 현황 엑셀(.xlsx) — 26년 'AM청년회 목장심방 현황' 엑셀과 같은 모양 (A4 가로)
+ * 한 해 파일 하나에 주일마다 탭 하나 (예: '01.03'), 최신 주일이 맨 앞
  *   1줄: 제목 'AM청년회 목장심방 현황 (26.11.15)'
  *   2줄: 목장 | 출석자 | 결석자 | 기타 (사유) | 총 원 | 총 출석 수 | 총 결석수
  *   목장마다 한 줄, 맨 아래 합계. 미확인이 있으면 표 아래에 한 줄
@@ -8,17 +9,19 @@
  * 이 파일은 화면에서 동적으로 불러온다 (exceljs 라이브러리가 커서 따로 나뉜다).
  */
 import type * as Excel from 'exceljs'
+import type { ISODate } from './types'
 import {
-  absenceFileName,
   absentCount,
   uncheckedLine,
   VISIT_HEADERS,
   visitAbsent,
   visitNames,
   visitReasonText,
+  yearAbsenceFileName,
   type AbsenceReport,
 } from './report'
-import { loadExcel, put } from './exportXlsx'
+import { labelDot } from './dates'
+import { loadExcel, openAt, put } from './exportXlsx'
 import { downloadBlob, MIME } from '../components/report/share'
 
 /**
@@ -85,7 +88,7 @@ function countFormula(ref: string): string {
 }
 
 function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
-  const ws = wb.addWorksheet(report.title.replace(/^AM청년회 목장심방 현황 \((.*)\)$/, '$1'), {
+  const ws = wb.addWorksheet(labelDot(report.date), {
     pageSetup: {
       paperSize: 9, // A4
       orientation: 'landscape',
@@ -177,17 +180,18 @@ function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
   ws.pageSetup.printTitlesRow = '1:2'
 }
 
-export async function buildAbsenceXlsx(report: AbsenceReport): Promise<Blob> {
+export async function buildAbsenceXlsx(date: ISODate, reports: AbsenceReport[]): Promise<Blob> {
   const ExcelJS = await loadExcel()
   const wb = new ExcelJS.Workbook()
   wb.creator = 'AM청년회 출석부'
   wb.created = new Date()
-  buildReportSheet(wb, report)
+  for (const r of reports) buildReportSheet(wb, r)
+  openAt(wb, reports.findIndex((r) => r.date === date))
   const buf = await wb.xlsx.writeBuffer()
   return new Blob([buf], { type: MIME.xlsx })
 }
 
-export async function exportAbsenceXlsx(report: AbsenceReport): Promise<void> {
-  const blob = await buildAbsenceXlsx(report)
-  downloadBlob(blob, absenceFileName(report.date, 'xlsx'))
+export async function exportAbsenceXlsx(date: ISODate, reports: AbsenceReport[]): Promise<void> {
+  const blob = await buildAbsenceXlsx(date, reports)
+  downloadBlob(blob, yearAbsenceFileName(date))
 }

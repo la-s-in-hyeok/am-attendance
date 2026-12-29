@@ -8,7 +8,7 @@
  * 이 파일은 화면에서 동적으로 불러온다 (exceljs 라이브러리가 커서 따로 나뉜다).
  */
 import type * as Excel from 'exceljs'
-import type { WeekData } from './yearWeeks'
+import { fileYear, type WeekData } from './yearWeeks'
 import type { ISODate, Service } from './types'
 import { labelDot } from './dates'
 import {
@@ -195,5 +195,5 @@ export async function buildXlsx(date: ISODate, weeks: WeekData[]): Promise<Blob>
 
 export async function exportXlsx(date: ISODate, weeks: WeekData[]): Promise<void> {
   const blob = await buildXlsx(date, weeks)
-  downloadBlob(blob, yearSheetFileName(date))
+  downloadBlob(blob, yearSheetFileName(fileYear(date)))
 }

@@ -20,6 +20,7 @@ import {
   type AbsenceReport,
 } from './report'
 import { labelDot } from './dates'
+import { fileYear } from './yearWeeks'
 import { loadExcel, openAt, put } from './exportXlsx'
 import { downloadBlob, MIME } from '../components/report/share'
 
@@ -178,5 +179,5 @@ export async function buildAbsenceXlsx(date: ISODate, reports: AbsenceReport[]):
 
 export async function exportAbsenceXlsx(date: ISODate, reports: AbsenceReport[]): Promise<void> {
   const blob = await buildAbsenceXlsx(date, reports)
-  downloadBlob(blob, yearAbsenceFileName(date))
+  downloadBlob(blob, yearAbsenceFileName(fileYear(date)))
 }

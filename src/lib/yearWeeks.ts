@@ -1,6 +1,6 @@
 /**
  * 한 해 엑셀(주일마다 탭 하나)에 넣을 주일들을 모은다.
- * - 보고 있는 주일의 해 (1월 1일부터)
+ * - 보고 있는 주일의 해 (2027-01-03 전 주일을 보고 있으면 2027년)
  * - 출석 기록이나 새신자·방문·바나바·메모가 있는 주일 + 보고 있는 주일
  * - 2027-01-03 전 주일은 시험 기록이라 빼요 (그 주일을 보고 있을 때만 넣는다)
  * - 아직 오지 않은 주일은 미리 체크해 두었어도 빼요 (그 주일을 보고 있을 때만 넣는다)
@@ -29,8 +29,13 @@ function hasNote(n: WeekNote): boolean {
   return n.newcomers.some((x) => x.name.trim()) || n.visitors.some((x) => x.name.trim()) || !!n.barnabas.trim() || !!n.memo.trim()
 }
 
+/** 엑셀 파일의 해: 2027년부터 쌓으므로 그 전 주일을 보고 받아도 '2027' */
+export function fileYear(viewDate: ISODate): string {
+  return (viewDate < CARE_FROM ? CARE_FROM : viewDate).slice(0, 4)
+}
+
 export function yearDates(viewDate: ISODate, src: Pick<YearSource, 'records' | 'notes'>, now: Date = new Date()): ISODate[] {
-  const year = viewDate.slice(0, 4)
+  const year = fileYear(viewDate)
   const today = currentSunday(now)
   const dates = new Set<ISODate>([viewDate])
   const add = (d: ISODate) => {

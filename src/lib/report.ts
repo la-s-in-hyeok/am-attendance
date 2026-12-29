@@ -65,8 +65,8 @@ export function reportFileName(date: ISODate, ext: 'docx'): string {
 }
 
 /** 2027 AM청년회 출석부.xlsx (엑셀: 한 해 파일에 주일마다 탭 하나) */
-export function yearSheetFileName(date: ISODate): string {
-  return `${date.slice(0, 4)} AM청년회 출석부.xlsx`
+export function yearSheetFileName(year: string): string {
+  return `${year} AM청년회 출석부.xlsx`
 }
 
 /** 2026 AM 청년회 출석부 (11.15) */
@@ -512,8 +512,8 @@ export function absenceFileName(date: ISODate, ext: 'docx'): string {
 }
 
 /** 2027 AM청년회 목장심방 현황.xlsx (엑셀: 한 해 파일에 주일마다 탭 하나) */
-export function yearAbsenceFileName(date: ISODate): string {
-  return `${date.slice(0, 4)} AM청년회 목장심방 현황.xlsx`
+export function yearAbsenceFileName(year: string): string {
+  return `${year} AM청년회 목장심방 현황.xlsx`
 }
 
 /** 이름(메모) — 메모가 없으면 이름만 */

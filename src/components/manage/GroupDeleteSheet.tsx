@@ -26,14 +26,15 @@ export function GroupDeleteSheet({ group, onClose }: { group: Group; onClose: ()
   const current = useMemo(() => members.filter((m) => m.groupId === group.id && m.removedOn === null), [members, group.id])
   const n = current.length
 
-  /** 목장 이동·빼기가 적용되는 주일 (lib/roster.ts) */
+  /** 목장 이동이 적용되는 주일 (빼기는 보고 있는 주일부터. lib/roster.ts) */
   const changeFrom = rosterChangeFrom(date)
   const weekdayNote = weekdayRuleNote(date)
-  /** 적용 주일이나 그 뒤에 이미 출석 기록이 있어서 더 늦게 빠지는 사람이 있는지 */
-  const someRemoveLater = useMemo(() => {
+  /** 모두 뺄 때 가장 먼저 빠지는 주일, 그보다 늦게 빠지는 사람이 있는지 (이미 출석 기록이 있는 사람은 늦게 빠진다) */
+  const { removeFrom, someRemoveLater } = useMemo(() => {
     const list = Object.values(records)
-    return current.some((m) => removalDate(m.id, list, date) > changeFrom)
-  }, [records, current, date, changeFrom])
+    const days = current.map((m) => removalDate(m.id, list, date)).sort()
+    return { removeFrom: days[0] ?? date, someRemoveLater: days.length > 0 && days[days.length - 1] > days[0] }
+  }, [records, current, date])
 
   const [view, setView] = useState<View>('start')
   const [target, setTarget] = useState<Group | null>(null)
@@ -220,10 +221,9 @@ export function GroupDeleteSheet({ group, onClose }: { group: Group; onClose: ()
             small
             items={[
               <>
-                <b className="text-ink-2">{labelDay(changeFrom)} 출석부</b>부터 빠져요. 그 전 출석부는 그대로예요.
+                <b className="text-ink-2">{labelDay(removeFrom)} 출석부</b>부터 빠져요. 그 전 출석부는 그대로예요.
               </>,
-              someRemoveLater && '그 주일이나 그 뒤에 이미 출석 기록이 있는 분은 마지막 기록 다음 주일부터 빠져요.',
-              weekdayNote,
+              someRemoveLater && '이미 출석 기록이 있는 분은 마지막 기록 다음 주일부터 빠져요.',
             ]}
           />
           <ViewingDateNotice className="mt-3" />

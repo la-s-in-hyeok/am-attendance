@@ -75,7 +75,7 @@ export function labelDay(d: ISODate): string {
 }
 
 /**
- * 목장 이동·명단에서 빼기가 보고 있는 주일이 아니라 다음 주일부터 적용될 때의 안내 (lib/roster.ts 의 평일 규칙).
+ * 목장 이동이 보고 있는 주일이 아니라 다음 주일부터 적용될 때의 안내 (lib/roster.ts 의 평일 규칙).
  * 월~토요일에 이번 주 출석부를 보고 있으면, 이미 보고한 그 주일 출석부는 바꾸지 않는다. 해당하지 않으면 null.
  */
 export function weekdayRuleNote(viewDate: ISODate): string | null {

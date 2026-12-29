@@ -143,7 +143,7 @@ export function Bullets({
 /**
  * 지금 보고 있는 주일이 이번 주가 아니면 알려 준다.
  * 지난·다음 주일 출석부를 일부러 열어 두었으면 추가·이동·빼기가 그 주일부터 적용되기 때문이다 (lib/roster.ts).
- * 이번 주를 보고 있을 때의 평일 규칙(다음 주일부터)은 이동·빼기 화면에서 정확한 날짜와 함께 따로 알려 준다.
+ * 이번 주를 보고 있을 때의 평일 규칙(다음 주일부터)은 이동 화면에서 정확한 날짜와 함께 따로 알려 준다.
  */
 export function ViewingDateNotice({ className = '' }: { className?: string }) {
   const date = useStore((s) => s.date)

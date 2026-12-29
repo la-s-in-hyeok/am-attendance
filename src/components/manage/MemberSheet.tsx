@@ -118,8 +118,8 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
   /** 목장 이동이 적용되는 주일 */
   const changeFrom = rosterChangeFrom(date)
   const weekdayNote = weekdayRuleNote(date)
-  /** 적용 주일이나 그 뒤에 이미 출석 기록이 있어서 더 늦게 빠지는지 */
-  const removeLater = removeFrom > changeFrom
+  /** 보고 있는 주일이나 그 뒤에 이미 출석 기록이 있어서 더 늦게 빠지는지 */
+  const removeLater = removeFrom > date
 
   const title =
     view === 'main' ? (
@@ -237,16 +237,10 @@ export function MemberSheet({ memberId, onClose }: { memberId: string; onClose: 
               </>,
             ]}
           />
-          {removeLater ? (
+          {removeLater && (
             <Callout className="mt-4" icon="check">
               {labelDay(addDays(removeFrom, -7))} 출석부에 이미 출석 기록이 있어서, 그다음 주일부터 빠져요.
             </Callout>
-          ) : (
-            weekdayNote && (
-              <Callout className="mt-4" icon="calendar">
-                {weekdayNote}
-              </Callout>
-            )
           )}
           <ViewingDateNotice className="mt-3" />
           <div className="mt-5 flex gap-2">

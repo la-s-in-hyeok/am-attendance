@@ -10,7 +10,7 @@
  */
 import type { AttendanceRecord, Group, ISODate, Member, Role } from './types'
 import type { ParsedGroup } from './excelRoster'
-import { addDays } from './dates'
+import { addDays, currentSunday } from './dates'
 
 /** 이름 비교용: 띄어쓰기를 없애고 영문은 소문자로 */
 export function normName(s: string): string {
@@ -75,7 +75,7 @@ export function roleLabel(r: Role): string {
 }
 
 /**
- * 명단에서 빼는 날짜 (이 주일 출석부부터 빠진다). lib/roster.ts 의 removalDate 와 같은 규칙인데, 적용 주일을 직접 받아요.
+ * 명단에서 빼는 날짜 (이 주일 출석부부터 빠진다). lib/roster.ts 의 removalDate 와 같은 계산이고, 적용 주일은 직접 받아요.
  * 적용 주일이나 그 뒤에 이미 기록이 있으면 마지막 기록 다음 주일부터 빠져요 (기록이 숨겨지지 않게)
  */
 function removalFrom(memberId: string, records: AttendanceRecord[], from: ISODate): ISODate {
@@ -161,12 +161,14 @@ export function planRosterSync(
       taken.add(cand[0].id)
     }
   }
-  // 4) 그래도 없으면, 적용 주일부터 빠지기로 한 사람(빠지는 기간이 없는 사람)은 되살려서 이어 써요
+  // 4) 그래도 없으면, 이번 주부터 적용 주일 사이에 뺀 사람은 되살려서 이어 써요 (새 사람으로 만들면 지난 기록이 끊겨요).
+  //    그 전에 뺀 사람은 되살리지 않아요 (빠져 있던 지난 출석부에 미확인으로 다시 나오게 되므로)
+  const thisSunday = currentSunday(now)
   for (const w of wants) {
     if (w.match) continue
     pick(
       w,
-      members.filter((m) => m.removedOn === from && normName(m.name) === normName(w.name)),
+      members.filter((m) => m.removedOn !== null && m.removedOn <= from && (m.removedOn === from || m.removedOn >= thisSunday) && normName(m.name) === normName(w.name)),
     )
   }
 

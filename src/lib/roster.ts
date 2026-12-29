@@ -2,7 +2,7 @@ import type { AttendanceRecord, ISODate } from './types'
 import { addDays, currentSunday, isSunday, todayKST } from './dates'
 
 /**
- * 목장 이동·명단에서 빼기가 '어느 주일 출석부부터' 적용되는지.
+ * 목장 이동이 '어느 주일 출석부부터' 적용되는지. (명단에서 빼기는 아래 removalDate)
  *
  * - 이번 주 출석부를 보고 있을 때
  *   · 주일 당일이면 오늘 출석부부터 (예배 후 목장을 잘못 넣은 것을 바로 고칠 수 있게)
@@ -17,15 +17,15 @@ export function rosterChangeFrom(viewDate: ISODate, now: Date = new Date()): ISO
 
 /**
  * 명단에서 빼는 날짜 (이 주일 출석부부터 빠진다).
- * 적용 주일 또는 그 뒤에 이미 출석 기록이 있으면, 마지막 기록 다음 주일부터 빠진다
+ * 요일과 상관없이 보고 있는 주일부터 바로 빠진다 (관리 탭 명단과 이번 주 출석부가 달라 보이지 않게. 2026-12-29 결정).
+ * 그 주일 또는 그 뒤에 이미 출석 기록이 있으면, 마지막 기록 다음 주일부터 빠진다
  * (기록이 숨겨지지 않도록).
  */
-export function removalDate(memberId: string, records: AttendanceRecord[], viewDate: ISODate, now: Date = new Date()): ISODate {
-  const from = rosterChangeFrom(viewDate, now)
+export function removalDate(memberId: string, records: AttendanceRecord[], viewDate: ISODate): ISODate {
   let latest: ISODate | null = null
   for (const r of records) {
     if (r.memberId === memberId && (latest === null || r.date > latest)) latest = r.date
   }
-  if (latest !== null && latest >= from) return addDays(latest, 7)
-  return from
+  if (latest !== null && latest >= viewDate) return addDays(latest, 7)
+  return viewDate
 }

@@ -180,7 +180,7 @@ interface State {
    * 평일에 옮기면 다음 주일부터라서, 이미 보고한 지난 주일 출석부는 그대로다.
    */
   moveMember(memberId: string, groupId: string): Promise<boolean>
-  /** 명단에서 빼기 (지난 기록은 남음). 적용 주일(또는 마지막 기록 다음 주일)부터 빠진다 */
+  /** 명단에서 빼기 (지난 기록은 남음). 보고 있는 주일(기록이 있으면 마지막 기록 다음 주일)부터 빠진다 */
   removeMember(memberId: string): Promise<boolean>
   /** 빼기 취소. groupId 를 주면 그 목장으로 넣는다 (한 번에 저장) */
   restoreMember(memberId: string, groupId?: string): Promise<boolean>

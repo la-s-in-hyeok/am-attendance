@@ -3,7 +3,6 @@ import { labelFull } from '../../lib/dates'
 import {
   absentCount,
   serviceSplitText,
-  uncheckedLine,
   VISIT_HEADERS,
   visitAbsent,
   visitNames,
@@ -40,7 +39,6 @@ function Reasons({ g }: { g: AbsenceGroup }) {
 /** 인쇄용 목장심방 현황 표 (A4 가로) — 엑셀·Word 와 같은 모양 */
 export function AbsencePrint({ report, date }: { report: AbsenceReport; date: ISODate }) {
   const t = report.totals
-  const unchecked = uncheckedLine(report)
   return (
     <div>
       <table className="w-full table-fixed border-collapse text-[9pt] leading-[1.5] text-black">
@@ -92,7 +90,6 @@ export function AbsencePrint({ report, date }: { report: AbsenceReport; date: IS
           </tr>
         </tbody>
       </table>
-      {unchecked && <p className="mt-[2mm] text-[8.5pt] text-[#444]">* 미확인 (아직 체크 안 함) : {unchecked}</p>}
       <div className="mt-[2.5mm] flex items-center justify-between gap-[4mm] text-[8pt] text-[#444]">
         <span>{`목장원 ${t.present}/${t.total}명 출석 (${serviceSplitText(t, '명')})`}</span>
         <span className="shrink-0">{labelFull(date)} · AM청년회 목장심방 현황</span>

@@ -548,11 +548,6 @@ export function presentOfTotal(c: Pick<Counts, 'present' | 'total'>): string {
   return `${c.present}/${c.total}`
 }
 
-/** 미확인 한 줄: '홍길동(믿음), 김철수(소망)' — 없으면 빈 글 */
-export function uncheckedLine(report: AbsenceReport): string {
-  return report.groups.flatMap((g) => g.unchecked.map((p) => `${p.name}(${g.group.name})`)).join(', ')
-}
-
 /** 구분 글 (현황 칸·합계) */
 export const ABSENCE_KIND_LABEL: Record<AbsenceCategory | 'unchecked', string> = {
   away: '타지',

@@ -175,6 +175,7 @@ export interface CareItem {
 export const CARE_MIN_STREAK = 3
 
 /** 연속 결석을 세기 시작하는 주일. 2026년 11~12월 기록은 시험 삼아 넣은 것이라 세지 않는다 */
+// 엑셀 날짜 탭도 이 주일부터 쌓는다 (lib/yearWeeks.ts)
 export const CARE_FROM: ISODate = '2027-01-03'
 
 /**

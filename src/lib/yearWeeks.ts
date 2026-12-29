@@ -2,11 +2,13 @@
  * 한 해 엑셀(주일마다 탭 하나)에 넣을 주일들을 모은다.
  * - 보고 있는 주일의 해 (1월 1일부터)
  * - 출석 기록이나 새신자·방문·바나바·메모가 있는 주일 + 보고 있는 주일
+ * - 2027-01-03 전 주일은 시험 기록이라 빼요 (그 주일을 보고 있을 때만 넣는다)
  * - 아직 오지 않은 주일은 미리 체크해 두었어도 빼요 (그 주일을 보고 있을 때만 넣는다)
  * - 최신 주일이 맨 앞 (26년 엑셀과 같은 순서)
  */
 import { buildWeek, indexRecords, weekTotals, type GroupWeek, type WeekTotals } from './compute'
 import { currentSunday } from './dates'
+import { CARE_FROM } from '../components/stats/statsCompute'
 import type { AttendanceRecord, Group, ISODate, Member, WeekNote } from './types'
 
 export interface WeekData {
@@ -32,7 +34,7 @@ export function yearDates(viewDate: ISODate, src: Pick<YearSource, 'records' | '
   const today = currentSunday(now)
   const dates = new Set<ISODate>([viewDate])
   const add = (d: ISODate) => {
-    if (d.startsWith(year) && d <= today) dates.add(d)
+    if (d.startsWith(year) && d >= CARE_FROM && d <= today) dates.add(d)
   }
   for (const r of Object.values(src.records)) add(r.date)
   for (const n of Object.values(src.notes)) if (hasNote(n)) add(n.date)

@@ -3,7 +3,7 @@
  * 한 해 파일 하나에 주일마다 탭 하나 (예: '01.03'), 최신 주일이 맨 앞
  *   1줄: 제목 'AM청년회 목장심방 현황 (26.11.15)'
  *   2줄: 목장 | 출석자 | 결석자 | 기타 (사유) | 총 원 | 총 출석 수 | 총 결석수
- *   목장마다 한 줄, 맨 아래 합계. 미확인이 있으면 표 아래에 한 줄
+ *   목장마다 한 줄, 맨 아래 합계
  * 총 출석 수·총 결석수는 원본처럼 '쉼표로 이름 세기' 수식이라, 이름을 고치면 숫자도 따라 바뀌어요.
  *
  * 이 파일은 화면에서 동적으로 불러온다 (exceljs 라이브러리가 커서 따로 나뉜다).
@@ -12,7 +12,6 @@ import type * as Excel from 'exceljs'
 import type { ISODate } from './types'
 import {
   absentCount,
-  uncheckedLine,
   VISIT_HEADERS,
   visitAbsent,
   visitNames,
@@ -35,7 +34,6 @@ const HEAD_FILL = 'FF4472C4'
 const HEAD_TEXT = 'FFFFFFFF'
 const GROUP_FILL = 'FFFFFFC4'
 const ABSENT_TEXT = 'FFEB5800'
-const MUTED = 'FF555555'
 
 /** 원본 본문 글꼴(Arial)로 통일하고, 선은 원본처럼 회색 얇은 선 (출석부 표 엑셀은 맑은 고딕·검은 선이라 여기만 따로 둬요) */
 const VISIT_FONT = 'Arial'
@@ -78,8 +76,8 @@ export function estimateLines(text: string, colWidth: number): number {
 }
 
 /** 줄 수에 맞춘 행 높이 (pt): 10pt 글자 한 줄 ≈ 14pt */
-function rowHeight(lines: number, min = 24): number {
-  return Math.max(min, lines * 14 + 10)
+function rowHeight(lines: number): number {
+  return Math.max(24, lines * 14 + 10)
 }
 
 /** 원본과 같은 '쉼표로 이름 세기' 수식 (비었으면 빈칸) */
@@ -156,27 +154,14 @@ function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
   // 얇은 테두리 (제목 줄 빼고)
   for (let y = 2; y <= end; y++) for (let x = 1; x <= last; x++) ws.getCell(y, x).border = BORDER
 
-  // 미확인 (있을 때만, 한 줄 띄우고)
-  let printEnd = end
-  const unchecked = uncheckedLine(report)
-  if (unchecked) {
-    const y = end + 2
-    ws.getRow(end + 1).height = 6
-    ws.mergeCells(y, 1, y, last)
-    const text = `* 미확인 (아직 체크 안 함) : ${unchecked}`
-    put(ws, y, 1, text, { size: 9, align: 'left', color: MUTED })
-    ws.getRow(y).height = rowHeight(estimateLines(text, COL_WIDTH.reduce((a, b) => a + b, 0)), 18)
-    printEnd = y
-  }
-
-  for (let y = 1; y <= printEnd; y++) {
+  for (let y = 1; y <= end; y++) {
     for (let x = 1; x <= last; x++) {
       const c = ws.getCell(y, x)
       if (c.font) c.font = { ...c.font, name: VISIT_FONT }
     }
   }
 
-  ws.pageSetup.printArea = `A1:G${printEnd}`
+  ws.pageSetup.printArea = `A1:G${end}`
   ws.pageSetup.printTitlesRow = '1:2'
 }
 

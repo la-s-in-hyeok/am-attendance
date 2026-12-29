@@ -1,6 +1,6 @@
 /**
  * 목장심방 현황 Word(.docx) — 엑셀과 같은 표 (A4 가로)
- * 제목 · 목장 | 출석자 | 결석자 | 기타 (사유) | 총 원 | 총 출석 수 | 총 결석수 · 합계, 미확인이 있으면 표 아래에 한 줄
+ * 제목 · 목장 | 출석자 | 결석자 | 기타 (사유) | 총 원 | 총 출석 수 | 총 결석수 · 합계
  *
  * 이 파일은 화면에서 동적으로 불러온다 (docx 라이브러리가 커서 따로 나뉜다).
  */
@@ -24,7 +24,6 @@ import {
   absenceFileName,
   absentCount,
   serviceSplitText,
-  uncheckedLine,
   VISIT_HEADERS,
   visitAbsent,
   visitNames,
@@ -150,15 +149,9 @@ function reportTable(report: AbsenceReport): Table {
 export async function buildAbsenceDocx(report: AbsenceReport): Promise<Blob> {
   const t = report.totals
   const after: Paragraph[] = []
-  const unchecked = uncheckedLine(report)
-  if (unchecked) {
-    after.push(
-      new Paragraph({ spacing: { before: 140 }, children: [run(`* 미확인 (아직 체크 안 함) : ${unchecked}`, { size: 9, color: COLOR.muted })] }),
-    )
-  }
   after.push(
     new Paragraph({
-      spacing: { before: unchecked ? 60 : 140 },
+      spacing: { before: 140 },
       children: [
         run(`${labelFull(report.date)} · 목장원 ${t.present}/${t.total}명 출석 (${serviceSplitText(t, '명')})`, {
           size: 9,

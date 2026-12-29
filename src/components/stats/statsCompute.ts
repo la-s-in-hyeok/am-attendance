@@ -174,11 +174,15 @@ export interface CareItem {
 
 export const CARE_MIN_STREAK = 3
 
+/** 연속 결석을 세기 시작하는 주일. 2026년 11~12월 기록은 시험 삼아 넣은 것이라 세지 않는다 */
+export const CARE_FROM: ISODate = '2027-01-03'
+
 /**
  * 지금 명단에 있는 사람 중, 출석을 받은 주일에 연속으로 출석하지 않은 사람.
  * - 타지·연락두절·기타·미확인 모두 '못 나옴'으로 센다
  * - 그 사람의 목장이 그 주에 출석을 전혀 안 받았으면 그 주는 건너뛴다 (목장 사정이라 개인 결석이 아님)
  * - 오늘이 주일이고 아직 확인 전이면 오늘은 건너뛴다
+ * - CARE_FROM 전 주일은 세지 않는다
  */
 export function careList(
   groups: Group[],
@@ -192,7 +196,7 @@ export function careList(
   const groupHeld = new Set<string>()
   const heldSet = new Set<ISODate>()
   for (const r of records) {
-    if (r.date > curSunday) continue
+    if (r.date < CARE_FROM || r.date > curSunday) continue
     heldSet.add(r.date)
     groupHeld.add(`${r.date}|${r.groupId}`)
   }

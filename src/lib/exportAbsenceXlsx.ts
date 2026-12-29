@@ -162,7 +162,7 @@ function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
     }
   }
 
-  ws.pageSetup.printArea = `A1:G${end}`
+  ws.pageSetup.printArea = `A$1:G$${end}`
   ws.pageSetup.printTitlesRow = '1:2'
 }
 

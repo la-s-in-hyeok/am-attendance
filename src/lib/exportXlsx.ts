@@ -62,9 +62,14 @@ export function put(ws: Excel.Worksheet, row: number, col: number, value: string
   if (s.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: s.fill } }
 }
 
+/** 출석부 칸: 26년 엑셀처럼 글자 11 */
+function putSheet(ws: Excel.Worksheet, row: number, col: number, value: string | number | null, st: CellStyle = {}) {
+  put(ws, row, col, value, { size: 11, ...st })
+}
+
 /** 이름 칸: 줄을 바꾸지 않고, 칸보다 길면 엑셀이 글자를 줄여 한 줄로 ('박지환A' 처럼 같은 이름 표시가 붙은 이름) */
 function putName(ws: Excel.Worksheet, row: number, col: number, c: SheetCell | null) {
-  put(ws, row, col, c?.name ?? null, { fill: c?.status === 'present' ? SERVICE_FILL[c.service ?? 1] : undefined })
+  putSheet(ws, row, col, c?.name ?? null, { fill: c?.status === 'present' ? SERVICE_FILL[c.service ?? 1] : undefined })
   ws.getCell(row, col).alignment = { horizontal: 'center', vertical: 'middle', wrapText: false, shrinkToFit: true }
 }
 
@@ -85,7 +90,7 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
   const ws = wb.addWorksheet(labelDot(sheet.date), {
     pageSetup: {
       paperSize: 9, // A4
-      orientation: 'landscape',
+      orientation: 'portrait', // 26년 엑셀처럼 A4 세로 한 장
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 1, // 한 주가 한 장에 (0 이면 맨 아래 '총 출석' 줄이 다음 장으로 넘어간다)
@@ -95,31 +100,31 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
     views: [{ showGridLines: false }],
   })
 
+  // 열 너비 숫자·이름 줄 높이·글자 크기(11)는 26년 엑셀과 같게 (기본 글꼴이 달라 실제 폭은 조금 좁다)
   ws.columns = [
-    { width: 12 }, // A 목장명
-    { width: 9.1 }, // B 목자/총무 (exceljs 는 9 를 기본값으로 보고 적지 않는다)
-    ...Array.from({ length: 10 }, () => ({ width: 8.6 })), // C~L
-    { width: 7.5 }, // M 총원
-    { width: 7.5 }, // N 출석
+    { width: 12.125 }, // A 목장명
+    ...Array.from({ length: 13 }, () => ({ width: 7.875 })), // B 목자/총무 · C~L 이름 · M 총원 · N 출석
   ]
 
-  ws.getRow(1).height = 8
+  ws.getRow(1).height = 19.25
 
   // 제목 A2:N3
+  ws.getRow(2).height = 30.6
+  ws.getRow(3).height = 47.25
   ws.mergeCells(2, 1, 3, 14)
-  put(ws, 2, 1, sheet.title, { bold: true, size: 16, fill: FILL.title })
+  putSheet(ws, 2, 1, sheet.title, { bold: true, size: 16, fill: FILL.title })
   fillRange(ws, 2, 1, 3, 14, FILL.title)
 
   // 머리글
   const H = 4
-  ws.getRow(H).height = 22
-  put(ws, H, 1, '목장명', { bold: true, fill: FILL.header })
-  put(ws, H, 2, '목자', { bold: true, fill: FILL.header })
+  ws.getRow(H).height = 24
+  putSheet(ws, H, 1, '목장명', { bold: true, fill: FILL.header })
+  putSheet(ws, H, 2, '목자', { bold: true, fill: FILL.header })
   ws.mergeCells(H, 3, H, 12)
-  put(ws, H, 3, '목 장 가 족', { bold: true, fill: FILL.header })
+  putSheet(ws, H, 3, '목 장 가 족', { bold: true, fill: FILL.header })
   fillRange(ws, H, 3, H, 12, FILL.header)
-  put(ws, H, 13, '총  원', { bold: true, fill: FILL.header })
-  put(ws, H, 14, '출  석', { bold: true, fill: FILL.header })
+  putSheet(ws, H, 13, '총  원', { bold: true, fill: FILL.header })
+  putSheet(ws, H, 14, '출  석', { bold: true, fill: FILL.header })
 
   // 목장별
   // B열은 늘 두 칸 (목자 / 총무, 높이 5:5). 이름 줄이 3줄처럼 홀수면 줄마다 반 높이 두 줄로 그려서 가운데에서 가른다
@@ -128,44 +133,44 @@ function buildAttendanceSheet(wb: Excel.Workbook, sheet: SheetData) {
     const top = r
     const { sub, span } = leadSplit(block.rows.length)
     const units = block.rows.length * sub
-    for (let u = 0; u < units; u++) ws.getRow(top + u).height = 20 / sub
+    for (let u = 0; u < units; u++) ws.getRow(top + u).height = 21 / sub
     block.rows.forEach((row, i) => row.cells.forEach((c, k) => putNameSpan(ws, top + i * sub, 3 + k, sub, c)))
     putNameSpan(ws, top, 2, span, block.leader)
     putNameSpan(ws, top + span, 2, span, block.manager)
     ws.mergeCells(top, 1, top + units - 1, 1)
-    put(ws, top, 1, block.group.name, { bold: true })
+    putSheet(ws, top, 1, block.group.name, { bold: true })
     ws.mergeCells(top, 13, top + units - 1, 13)
-    put(ws, top, 13, block.total)
+    putSheet(ws, top, 13, block.total)
     ws.mergeCells(top, 14, top + units - 1, 14)
-    put(ws, top, 14, block.present, { bold: true })
+    putSheet(ws, top, 14, block.present, { bold: true })
     r += units
   }
 
   // 새신자 / 방문 / 바나바
   for (const f of sheet.footer) {
     const line = f.text ? `${f.label} : ${f.text}` : `${f.label} :`
-    // 글이 길면(바나바 명단 등) 줄이 바뀌므로 줄 수만큼 높인다 (A~M 병합 칸에 한글 약 60자)
-    const lines = line.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / 60)), 0)
-    ws.getRow(r).height = Math.min(409, 22 * lines)
+    // 글이 길면(바나바 명단 등) 줄이 바뀌므로 줄 수만큼 높인다 (A~M 병합 칸에 한글 약 48자)
+    const lines = line.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / 48)), 0)
+    ws.getRow(r).height = Math.min(409, Math.max(51, 17 * lines + 8))
     ws.mergeCells(r, 1, r, 13)
-    put(ws, r, 1, line, { align: 'left' })
-    put(ws, r, 14, f.count, { bold: true })
+    putSheet(ws, r, 1, line, { align: 'left' })
+    putSheet(ws, r, 14, f.count, { bold: true })
     r++
   }
 
   // 총 출석
   ws.getRow(r).height = 24
   ws.mergeCells(r, 1, r, 12)
-  put(ws, r, 1, `${GRAND_TOTAL_LABEL} ${GRAND_TOTAL_NOTE}`, { bold: true, align: 'right' })
-  put(ws, r, 13, sheet.memberTotal, { bold: true })
-  put(ws, r, 14, sheet.grandTotal, { bold: true, size: 12, fill: FILL.grand })
+  putSheet(ws, r, 1, `${GRAND_TOTAL_LABEL} ${GRAND_TOTAL_NOTE}`, { bold: true, align: 'right' })
+  putSheet(ws, r, 13, sheet.memberTotal, { bold: true })
+  putSheet(ws, r, 14, sheet.grandTotal, { bold: true, size: 12, fill: FILL.grand })
   const last = r
 
   // 얇은 테두리
   for (let y = 2; y <= last; y++) for (let x = 1; x <= 14; x++) ws.getCell(y, x).border = BORDER
 
   // 범례 줄은 넣지 않아요 (2026-12-09 결정: 다 아는 내용)
-  ws.pageSetup.printArea = `A1:N${last}`
+  ws.pageSetup.printArea = `A$1:N$${last}` // 줄 앞의 $ 까지 있어야 인쇄 영역이 고정된다
 }
 
 /**

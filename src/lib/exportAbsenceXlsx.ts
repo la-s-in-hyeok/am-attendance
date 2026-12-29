@@ -18,7 +18,7 @@ import {
   visitReasonText,
   type AbsenceReport,
 } from './report'
-import { BORDER, loadExcel, put } from './exportXlsx'
+import { loadExcel, put } from './exportXlsx'
 import { downloadBlob, MIME } from '../components/report/share'
 
 /**
@@ -33,6 +33,11 @@ const HEAD_TEXT = 'FFFFFFFF'
 const GROUP_FILL = 'FFFFFFC4'
 const ABSENT_TEXT = 'FFEB5800'
 const MUTED = 'FF555555'
+
+/** 원본 본문 글꼴(Arial)로 통일하고, 선은 원본처럼 회색 얇은 선 (출석부 표 엑셀은 맑은 고딕·검은 선이라 여기만 따로 둬요) */
+const VISIT_FONT = 'Arial'
+const THIN: Partial<Excel.Border> = { style: 'thin', color: { argb: 'FFBFBFBF' } }
+const BORDER: Partial<Excel.Borders> = { top: THIN, left: THIN, bottom: THIN, right: THIN }
 
 /** 엑셀 열 너비 단위로 본 글자 폭 (한글·한자 ≈ 1.9칸, 나머지 ≈ 1칸) */
 function textWidth(t: string): number {
@@ -90,7 +95,7 @@ function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
       horizontalCentered: true,
       margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.4, header: 0.3, footer: 0.3 },
     },
-    views: [{ state: 'frozen', ySplit: 2, showGridLines: false, zoomScale: 90 }],
+    views: [{ state: 'frozen', ySplit: 2, zoomScale: 90 }],
   })
   ws.columns = COL_WIDTH.map((width) => ({ width }))
   const last = COL_WIDTH.length
@@ -159,6 +164,13 @@ function buildReportSheet(wb: Excel.Workbook, report: AbsenceReport) {
     put(ws, y, 1, text, { size: 9, align: 'left', color: MUTED })
     ws.getRow(y).height = rowHeight(estimateLines(text, COL_WIDTH.reduce((a, b) => a + b, 0)), 18)
     printEnd = y
+  }
+
+  for (let y = 1; y <= printEnd; y++) {
+    for (let x = 1; x <= last; x++) {
+      const c = ws.getCell(y, x)
+      if (c.font) c.font = { ...c.font, name: VISIT_FONT }
+    }
   }
 
   ws.pageSetup.printArea = `A1:G${printEnd}`
